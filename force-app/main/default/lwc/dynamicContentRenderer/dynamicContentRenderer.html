@@ -55,6 +55,14 @@
                 <lightning-formatted-rich-text value={orderCompletedText}></lightning-formatted-rich-text>
             </div>
         </template>
+        <template lwc:elseif={isRichComponentList}>
+            <c-rich-message-renderer
+                items={dynamicComponentData.items}
+                suggestions={dynamicComponentData.suggestions}
+                configuration={configuration}
+                onselectproduct={handleSelectProductTile}
+                onselectsuggestion={handleSelectSuggestion}></c-rich-message-renderer>
+        </template>
         <template lwc:elseif={isConvContextData}>
             <div class={richTextClasses}>
                 <lightning-formatted-rich-text

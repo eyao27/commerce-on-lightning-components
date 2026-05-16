@@ -23,6 +23,16 @@ export const CONTENT_TYPES = Object.freeze({
     ORDER_CONFIRMATION: 'B2COrderConfirmationDetails',
     ORDER_COMPLETED: 'orderCompleted',
     CONV_CONTEXT_QUESTIONS: 'B2CConvContextQuestionRepresentation',
+    // Free-form list of typed components (markdown, products, ...) with an
+    // optional trailing list of suggestions. Detected by shape (no className).
+    RICH_COMPONENT_LIST: 'richComponentList',
+});
+
+// --- Rich Component List Item Types ---
+// Per-item discriminators for the RICH_COMPONENT_LIST payload's `components` array.
+export const RICH_COMPONENT_TYPES = Object.freeze({
+    MARKDOWN: 'markdown',
+    PRODUCTS: 'products',
 });
 
 // --- Component Configuration Mapping ---
@@ -46,6 +56,11 @@ export const CONTENT_TYPE_COMPONENT_MAP = Object.freeze({
         componentName: 'c-summary-details',
         dataProcessor: 'processOrderConfirmation',
         eventHandlers: [],
+    },
+    [CONTENT_TYPES.RICH_COMPONENT_LIST]: {
+        componentName: 'c-rich-message-renderer',
+        dataProcessor: 'processRichComponentList',
+        eventHandlers: ['onselectproduct', 'onselectsuggestion'],
     },
 });
 

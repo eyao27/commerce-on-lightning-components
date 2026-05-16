@@ -18,6 +18,7 @@ import {
     PAYMENT_METHOD_MAP,
     SUGGESTED_ACTIONS_TYPES,
     SUGGESTED_ACTIONS_OPTIONS_TYPES,
+    RICH_COMPONENT_TYPES,
 } from './constants';
 
 /**
@@ -414,6 +415,15 @@ export default class DynamicContentRenderer extends LightningElement {
     }
 
     /**
+     * Indicates whether the current content type is a free-form rich component list
+     * (sequence of markdown / product trays followed by optional suggestions).
+     * @returns {boolean} `true` when the payload matches the rich component list shape.
+     */
+    get isRichComponentList() {
+        return this.contentType === CONTENT_TYPES.RICH_COMPONENT_LIST;
+    }
+
+    /**
      * Returns the generated questions text from convContextQuestions payload for display.
      * Used when the payload has className B2CConvContextQuestionRepresentation.
      * @returns {string} The generated questions string, or empty string if not present.
@@ -729,6 +739,33 @@ export default class DynamicContentRenderer extends LightningElement {
     }
 
     /**
+     * Handles selection of a product tile inside the rich component list bubble.
+     * The new free-form payload omits product IDs and URLs, so we simply echo the
+     * product name back as the user's utterance, signaling intent to the agent.
+     * @param {CustomEvent} event - `event.detail` contains `{ name }` for the picked product.
+     */
+    @api
+    handleSelectProductTile(event) {
+        const name = event?.detail?.name;
+        if (name && this.configuration?.util?.sendTextMessage) {
+            this.configuration.util.sendTextMessage(name);
+        }
+    }
+
+    /**
+     * Handles selection of a clickable follow-up suggestion in the rich component list bubble.
+     * The suggestion text is sent back as the user's utterance verbatim.
+     * @param {CustomEvent} event - `event.detail` contains `{ value }` (the suggestion text).
+     */
+    @api
+    handleSelectSuggestion(event) {
+        const value = event?.detail?.value;
+        if (value && this.configuration?.util?.sendTextMessage) {
+            this.configuration.util.sendTextMessage(value);
+        }
+    }
+
+    /**
      * Handles the "Apply Coupon" action from the cart summary component.
      * It extracts the coupon code from the event detail and sends a text message
      * with the format "Apply coupon code {code}".
@@ -999,8 +1036,8 @@ export default class DynamicContentRenderer extends LightningElement {
         const data = {};
         const parsed = this._parsedMessageContent;
         // Extract productsDetails, checking both nested under productRecommendations and root level for flexibility
-        const productsDetails = parsed?.productRecommendations?.productsDetails || parsed?.productsDetails;
-
+        const productsDetails = parsed?.productRecommendations?.productDetails || parsed?.productDetails;
+        console.log(data, 'data');
         // Extract agent session ID from PSA response and send it to the storefront
         const agentSessionId = parsed?.productRecommendations?.messagingSessionId || parsed?.messagingSessionId;
         const userSearchQuery = parsed?.productRecommendations?.userQuery || parsed?.userQuery;
@@ -1181,6 +1218,76 @@ export default class DynamicContentRenderer extends LightningElement {
     }
 
     /**
+     * Processes the free-form "rich component list" payload.
+     *
+     * Normalizes each entry in `components` into a presentation-ready shape and
+     * pre-parses markdown into HTML up front so that the child renderer can stay
+     * purely presentational (no marked dependency in the leaf component).
+     *
+     * Unknown component types are silently dropped, and malformed product entries
+     * fall back to safe defaults so the carousel always renders something sensible.
+     * @returns {{ items: Array<object>, suggestions: Array<string> }} Processed payload.
+     * @private
+     */
+    processRichComponentList() {
+        const parsed = this._parsedMessageContent || {};
+        const rawComponents = Array.isArray(parsed.components) ? parsed.components : [];
+
+        const items = [];
+        rawComponents.forEach((entry, index) => {
+            if (!entry || typeof entry !== 'object') return;
+            const key = `rcl-${index}`;
+
+            if (entry.type === RICH_COMPONENT_TYPES.MARKDOWN) {
+                const raw = typeof entry.data === 'string' ? entry.data : '';
+                if (!raw.trim()) return;
+                items.push({
+                    key,
+                    type: RICH_COMPONENT_TYPES.MARKDOWN,
+                    isMarkdown: true,
+                    isProducts: false,
+                    htmlContent: this._parseMarkdownToHtml(raw),
+                });
+                return;
+            }
+
+            if (entry.type === RICH_COMPONENT_TYPES.PRODUCTS) {
+                const products = Array.isArray(entry.data) ? entry.data : [];
+                const normalized = products
+                    .filter((p) => p && typeof p === 'object')
+                    .map((p, pIdx) => ({
+                        key: `${key}-p${pIdx}`,
+                        name: typeof p.name === 'string' ? p.name : '',
+                        imageUrl: typeof p.imageUrl === 'string' ? p.imageUrl : '',
+                        price: typeof p.price === 'string' || typeof p.price === 'number' ? String(p.price) : '',
+                        caption: typeof p.caption === 'string' ? p.caption : '',
+                        hasImage: typeof p.imageUrl === 'string' && p.imageUrl.length > 0,
+                        hasCaption: typeof p.caption === 'string' && p.caption.trim().length > 0,
+                        hasPrice:
+                            (typeof p.price === 'string' && p.price.trim().length > 0) || typeof p.price === 'number',
+                    }))
+                    .filter((p) => p.name || p.imageUrl);
+                if (normalized.length === 0) return;
+                items.push({
+                    key,
+                    type: RICH_COMPONENT_TYPES.PRODUCTS,
+                    isMarkdown: false,
+                    isProducts: true,
+                    products: normalized,
+                });
+            }
+        });
+
+        const suggestions = Array.isArray(parsed.suggestions)
+            ? parsed.suggestions
+                  .filter((s) => typeof s === 'string' && s.trim().length > 0)
+                  .map((s, idx) => ({ key: `sug-${idx}`, value: s }))
+            : [];
+
+        return { items, suggestions };
+    }
+
+    /**
      * Sanitizes JSON-like text for two issues that commonly break parsing:
      *  - raw newlines in strings
      *  - unescaped inch marks immediately after digits (e.g., `55"`)
@@ -1281,6 +1388,17 @@ export default class DynamicContentRenderer extends LightningElement {
             return;
         }
 
+        // Free-form rich component list (Agent/Chatbot only). Detected by shape since
+        // this payload deliberately omits a `className`.
+        if (senderRole !== ENDUSER) {
+            const richList = this._detectRichComponentList(obj);
+            if (richList) {
+                this._parsedMessageContent = shouldPolishObj ? this._polishBackslashArrowDeep(richList) : richList;
+                this._currentContentType = CONTENT_TYPES.RICH_COMPONENT_LIST;
+                return;
+            }
+        }
+
         if (senderRole === ENDUSER) {
             // For unrecognized ENDUSER JSON, you render the original text—polish that text only.
             this._parsedMessageContent = this._polishBackslashArrowString(staticTextContent);
@@ -1291,6 +1409,24 @@ export default class DynamicContentRenderer extends LightningElement {
         // Chatbot/others with unrecognized className → keep object (no type), polish if needed.
         this._parsedMessageContent = shouldPolishObj ? this._polishBackslashArrowDeep(obj) : obj;
         this._currentContentType = '';
+    }
+
+    /**
+     * Detects a free-form "rich component list" payload of shape:
+     *   { components: [ { type, data }, ... ], suggestions?: string[] }
+     *
+     * Also accepts the payload wrapped under a `richComponentList` key for symmetry
+     * with how the other typed payloads are nested.
+     * @param {object} obj - Parsed payload object.
+     * @returns {object|null} The unwrapped rich-component-list payload, or null.
+     * @private
+     */
+    _detectRichComponentList(obj) {
+        if (!obj || typeof obj !== 'object') return null;
+        if (Array.isArray(obj.components)) return obj;
+        const wrapped = obj.richComponentList;
+        if (wrapped && typeof wrapped === 'object' && Array.isArray(wrapped.components)) return wrapped;
+        return null;
     }
 
     /**

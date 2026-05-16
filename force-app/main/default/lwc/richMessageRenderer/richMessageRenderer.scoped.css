@@ -1,0 +1,280 @@
+/*
+ * richMessageRenderer.scoped.css
+ *
+ * Renders a chat bubble composed of an ordered list of markdown blocks and
+ * horizontally-scrolling product trays, followed by clickable suggestion pills.
+ * Styling is layered: consumer-facing `--ref-c-rich-message-...` hooks first,
+ * then DXP theme tokens, finally hard-coded defaults.
+ */
+
+:host {
+    display: block;
+    box-sizing: border-box;
+
+    /* Bubble */
+    --ref-c-rich-message-padding: 0.875rem 1rem 1rem;
+    --ref-c-rich-message-gap: 0.875rem;
+
+    /* Markdown text — pinned to a dark value so the bubble's inherited gray
+       (e.g. .Agent { color: #444 }) does not bleed through into our content. */
+    --ref-c-rich-message-text-font-size: 0.875rem;
+    --ref-c-rich-message-text-line-height: 1.375rem;
+    --ref-c-rich-message-text-color: #181818;
+
+    /* Product tray */
+    --ref-c-rich-message-tray-gap: 0.625rem;
+    --ref-c-rich-message-tray-padding-end: 0.75rem;
+
+    /* Product tile */
+    --ref-c-rich-message-tile-width: 10.5rem;
+    --ref-c-rich-message-tile-radius: 0.875rem;
+    --ref-c-rich-message-tile-bg: #ffffff;
+    --ref-c-rich-message-tile-border-color: rgba(23, 23, 23, 0.08);
+    --ref-c-rich-message-tile-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    --ref-c-rich-message-tile-shadow-hover: 0 10px 20px -8px rgba(16, 24, 40, 0.18), 0 2px 4px rgba(16, 24, 40, 0.06);
+
+    --ref-c-rich-message-tile-name-color: #181818;
+    --ref-c-rich-message-tile-name-font-size: 0.8125rem;
+    --ref-c-rich-message-tile-name-line-height: 1.125rem;
+
+    --ref-c-rich-message-tile-price-color: #0b1220;
+    --ref-c-rich-message-tile-price-font-size: 0.9375rem;
+
+    /* Captions are intentionally muted but still meet AA contrast on white. */
+    --ref-c-rich-message-tile-caption-color: #6b7280;
+    --ref-c-rich-message-tile-caption-font-size: 0.6875rem;
+
+    /* Suggestions */
+    --ref-c-rich-message-suggestion-bg: #ffffff;
+    --ref-c-rich-message-suggestion-border-color: #d9dfe7;
+    --ref-c-rich-message-suggestion-color: #1f2937;
+    --ref-c-rich-message-suggestion-font-size: 0.8125rem;
+    --ref-c-rich-message-suggestion-hover-bg: #f4f6fa;
+    --ref-c-rich-message-suggestion-hover-border-color: #b7c0ce;
+}
+
+/* ===== BUBBLE LAYOUT ============================================ */
+.rich-message {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ref-c-rich-message-gap);
+    padding: var(--ref-c-rich-message-padding);
+}
+
+/* ===== MARKDOWN BLOCKS ========================================== */
+.rich-message__markdown {
+    color: var(--ref-c-rich-message-text-color);
+    font-size: var(--ref-c-rich-message-text-font-size);
+    line-height: var(--ref-c-rich-message-text-line-height);
+}
+
+/* `lightning-formatted-rich-text` inherits color from its ancestor. The
+   parent bubble (`.Agent`/`.Chatbot`) sets a muted gray on its own; without
+   re-asserting color here our markdown would pick up that gray. */
+.rich-message__markdown lightning-formatted-rich-text,
+.rich-message__markdown p,
+.rich-message__markdown li,
+.rich-message__markdown strong,
+.rich-message__markdown em {
+    color: var(--ref-c-rich-message-text-color);
+}
+
+/* Strip the trailing margin on the last paragraph of a markdown block so the
+   stack stays tight without sacrificing intra-block paragraph spacing. */
+.rich-message__markdown :last-child {
+    margin-bottom: 0;
+}
+
+/* ===== PRODUCT TRAY ============================================= */
+.rich-message__tray {
+    /* Bleed the tray to the bubble edges so cards can scroll under the
+       rounded corners without awkward padding gutters. */
+    margin: 0 calc(var(--ref-c-rich-message-tray-padding-end) * -1);
+}
+
+.rich-message__tray-track {
+    list-style: none;
+    margin: 0;
+    padding: 0.25rem var(--ref-c-rich-message-tray-padding-end) 0.5rem;
+    display: flex;
+    gap: var(--ref-c-rich-message-tray-gap);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+.rich-message__tray-track::-webkit-scrollbar {
+    height: 6px;
+}
+
+.rich-message__tray-track::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.18);
+    border-radius: 999px;
+}
+
+.rich-message__tray-track::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.rich-message__tile-wrap {
+    flex: 0 0 var(--ref-c-rich-message-tile-width);
+    scroll-snap-align: start;
+}
+
+/* ===== PRODUCT TILE ============================================= */
+.rich-message__tile {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    background: var(--ref-c-rich-message-tile-bg);
+    border: 1px solid var(--ref-c-rich-message-tile-border-color);
+    border-radius: var(--ref-c-rich-message-tile-radius);
+    box-shadow: var(--ref-c-rich-message-tile-shadow);
+    overflow: hidden;
+    cursor: pointer;
+    text-align: left;
+    transition:
+        transform 160ms ease,
+        box-shadow 160ms ease,
+        border-color 160ms ease;
+}
+
+.rich-message__tile:hover,
+.rich-message__tile:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: var(--ref-c-rich-message-tile-shadow-hover);
+    border-color: rgba(23, 23, 23, 0.16);
+    outline: none;
+}
+
+.rich-message__tile:focus-visible {
+    box-shadow:
+        var(--ref-c-rich-message-tile-shadow-hover),
+        0 0 0 2px rgba(20, 115, 230, 0.45);
+}
+
+.rich-message__tile:active {
+    transform: translateY(-1px);
+}
+
+.rich-message__tile-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: linear-gradient(180deg, #f6f7fb 0%, #eef0f5 100%);
+    overflow: hidden;
+}
+
+.rich-message__tile-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 280ms ease;
+}
+
+.rich-message__tile:hover .rich-message__tile-media img,
+.rich-message__tile:focus-visible .rich-message__tile-media img {
+    transform: scale(1.04);
+}
+
+.rich-message__tile-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.625rem 0.75rem 0.75rem;
+}
+
+.rich-message__tile-caption {
+    margin: 0;
+    color: var(--ref-c-rich-message-tile-caption-color);
+    font-size: var(--ref-c-rich-message-tile-caption-font-size);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.rich-message__tile-name {
+    margin: 0;
+    color: var(--ref-c-rich-message-tile-name-color);
+    font-size: var(--ref-c-rich-message-tile-name-font-size);
+    line-height: var(--ref-c-rich-message-tile-name-line-height);
+    font-weight: 600;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    /* Reserve two lines so prices line up across tiles even with single-line names. */
+    min-height: calc(var(--ref-c-rich-message-tile-name-line-height) * 2);
+}
+
+.rich-message__tile-price {
+    margin: 0.125rem 0 0;
+    color: var(--ref-c-rich-message-tile-price-color);
+    font-size: var(--ref-c-rich-message-tile-price-font-size);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+/* ===== SUGGESTION PILLS ========================================= */
+.rich-message__suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-top: 0.125rem;
+}
+
+.rich-message__suggestion {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 1px solid var(--ref-c-rich-message-suggestion-border-color);
+    background: var(--ref-c-rich-message-suggestion-bg);
+    color: var(--ref-c-rich-message-suggestion-color);
+    font-size: var(--ref-c-rich-message-suggestion-font-size);
+    font-weight: 500;
+    line-height: 1.2;
+    padding: 0.5rem 0.875rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        transform 140ms ease,
+        box-shadow 140ms ease;
+    white-space: normal;
+    text-align: left;
+    max-width: 100%;
+}
+
+.rich-message__suggestion:hover,
+.rich-message__suggestion:focus-visible {
+    background: var(--ref-c-rich-message-suggestion-hover-bg);
+    border-color: var(--ref-c-rich-message-suggestion-hover-border-color);
+    outline: none;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}
+
+.rich-message__suggestion:focus-visible {
+    box-shadow:
+        0 1px 3px rgba(16, 24, 40, 0.06),
+        0 0 0 2px rgba(20, 115, 230, 0.45);
+}
+
+.rich-message__suggestion:active {
+    transform: translateY(1px);
+}
+
+/* ===== RESPONSIVE =============================================== */
+@media (max-width: 30rem) {
+    :host {
+        --ref-c-rich-message-tile-width: 9.25rem;
+        --ref-c-rich-message-suggestion-font-size: 0.75rem;
+    }
+}

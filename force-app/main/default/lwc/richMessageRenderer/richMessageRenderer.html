@@ -1,0 +1,88 @@
+<template lwc:render-mode="light">
+    <div
+        lwc:if={hasItems}
+        class="rich-message">
+        <template
+            for:each={items}
+            for:item="item">
+            <!-- Markdown block -->
+            <template lwc:if={item.isMarkdown}>
+                <div
+                    key={item.key}
+                    class="rich-message__markdown richTextContent">
+                    <lightning-formatted-rich-text value={item.htmlContent}></lightning-formatted-rich-text>
+                </div>
+            </template>
+
+            <!-- Product tray block -->
+            <template lwc:elseif={item.isProducts}>
+                <div
+                    key={item.key}
+                    class="rich-message__tray">
+                    <ul
+                        class="rich-message__tray-track"
+                        role="list">
+                        <template
+                            for:each={item.products}
+                            for:item="product">
+                            <li
+                                key={product.key}
+                                class="rich-message__tile-wrap">
+                                <div
+                                    class="rich-message__tile"
+                                    role="button"
+                                    tabindex="0"
+                                    data-name={product.name}
+                                    aria-label={product.name}
+                                    onclick={handleProductClick}
+                                    onkeydown={handleProductKeydown}>
+                                    <div
+                                        lwc:if={product.hasImage}
+                                        class="rich-message__tile-media">
+                                        <img
+                                            src={product.imageUrl}
+                                            alt={product.name}
+                                            loading="lazy" />
+                                    </div>
+                                    <div class="rich-message__tile-body">
+                                        <p
+                                            lwc:if={product.hasCaption}
+                                            class="rich-message__tile-caption">
+                                            {product.caption}
+                                        </p>
+                                        <p class="rich-message__tile-name">{product.name}</p>
+                                        <p
+                                            lwc:if={product.hasPrice}
+                                            class="rich-message__tile-price">
+                                            {product.price}
+                                        </p>
+                                    </div>
+                                </div>
+                            </li>
+                        </template>
+                    </ul>
+                </div>
+            </template>
+        </template>
+
+        <!-- Follow-up suggestion pills -->
+        <div
+            lwc:if={hasSuggestions}
+            class="rich-message__suggestions"
+            role="group"
+            aria-label="Suggested replies">
+            <template
+                for:each={suggestions}
+                for:item="suggestion">
+                <button
+                    key={suggestion.key}
+                    type="button"
+                    class="rich-message__suggestion"
+                    data-value={suggestion.value}
+                    onclick={handleSuggestionClick}>
+                    {suggestion.value}
+                </button>
+            </template>
+        </div>
+    </div>
+</template>
