@@ -9,23 +9,40 @@ import { api, LightningElement } from 'lwc';
 
 /**
  * Presentational renderer for a free-form rich message bubble composed of an
- * ordered list of typed components (markdown blocks, product trays) followed
- * by an optional row of clickable follow-up suggestions.
+ * ordered list of typed components (markdown blocks, product trays,
+ * single-product details cards) followed by an optional row of clickable
+ * follow-up suggestions.
  *
- * The component is purely presentational: all data normalization, markdown
- * parsing, and event-to-utterance translation happens upstream in
- * `c-dynamic-content-renderer`. This component only renders and forwards user
- * intent via `selectproduct` and `selectsuggestion` events.
- * @fires CustomEvent#selectproduct - When a product tile is clicked. `detail` contains `{ name }`.
+ * Most data normalization, markdown parsing, and event-to-utterance
+ * translation happens upstream in `c-dynamic-content-renderer`. This component
+ * is largely presentational; the one exception is the details card, which
+ * owns local UI state for the per-card quantity stepper and per-axis variant
+ * selection. That state is intentionally kept here (not pushed back upstream)
+ * because the parent re-runs its data processor on every payload tick, which
+ * would otherwise clobber the user's in-progress selection.
+ *
+ * Reactivity note: LWC tracks plain instance fields by reference. Maps and
+ * Sets are NOT reactive, so we bump a numeric `_tick` whenever the internal
+ * state changes; the `displayItems` getter reads `_tick`, which forces LWC
+ * to re-evaluate it. This is more reliable than an `@api items` getter+setter
+ * pair, where internally reassigning the backing field can fail to propagate.
+ *
+ * @fires CustomEvent#selectproduct - When a product tile in a tray is clicked. `detail` contains `{ name }`.
  * @fires CustomEvent#selectsuggestion - When a suggestion pill is clicked. `detail` contains `{ value }`.
+ * @fires CustomEvent#addtocart - When the Add to Cart button on a details card is clicked.
+ *   `detail` contains `{ quantity, productName, productId, variantDetails }` — shape
+ *   matches what `c-dynamic-content-renderer#handleAddToCart` already expects from
+ *   `c-product-details`.
  */
 export default class RichMessageRenderer extends LightningElement {
     static renderMode = 'light';
 
     /**
      * Pre-processed list of items to render. Each entry is one of:
-     *   { key, type: 'markdown',  isMarkdown: true,  htmlContent }
-     *   { key, type: 'products',  isProducts: true,  products: [...] }
+     *   { key, type: 'markdown', isMarkdown: true,  htmlContent }
+     *   { key, type: 'products', isProducts: true,  products: [...] }
+     *   { key, type: 'details',  isDetails: true,   name, price, sku, imageUrl,
+     *                                                features, variantGroups }
      * @type {Array<object>}
      */
     @api items = [];
@@ -37,11 +54,26 @@ export default class RichMessageRenderer extends LightningElement {
     @api suggestions = [];
 
     /**
-     * Pass-through configuration (currently unused by this leaf component but
-     * kept for parity with sibling components and forward-compatibility).
+     * Pass-through configuration. Kept for parity with sibling components and
+     * forward-compatibility (e.g. so a future iteration can read locale info).
      * @type {object}
      */
     @api configuration;
+
+    /**
+     * Per-details-card UI state, keyed by item key:
+     *   Map<itemKey, { quantity: number, selected: { [axis]: variantSku } }>
+     * Lazily initialized inside `displayItems` on first read for each card so
+     * state and incoming items can't get out of sync via parent re-renders.
+     */
+    _state = new Map();
+
+    /**
+     * Render-trigger counter. LWC doesn't track `Map` mutations as reactive,
+     * so handlers bump this number after mutating `_state`; `displayItems`
+     * reads it so the getter re-runs on the next render pass.
+     */
+    _tick = 0;
 
     /**
      * Whether there is at least one renderable component in `items`.
@@ -60,9 +92,83 @@ export default class RichMessageRenderer extends LightningElement {
     }
 
     /**
-     * Handles a click on a product tile. Extracts the product name from the
-     * tile's `data-name` attribute and forwards it as a `selectproduct` event.
-     * @param {Event} event - The click event.
+     * Returns a render-ready copy of `items` with per-details state (selected
+     * variant per axis + quantity + derived CSS class + ARIA attribute) folded
+     * in. Reads `_tick` so the template re-renders whenever a handler bumps it.
+     * @returns {Array<object>}
+     */
+    get displayItems() {
+        // Read the trigger so this getter has a dependency LWC can track. The
+        // value itself is unused; assignment in handlers below forces re-eval.
+        const _trigger = this._tick; // eslint-disable-line no-unused-vars
+        const raw = Array.isArray(this.items) ? this.items : [];
+        return raw.map((item) => {
+            if (!item || !item.isDetails) return item;
+            const state = this._initOrGetState(item);
+            const variantGroups = (item.variantGroups || []).map((g) => {
+                const variants = (g.variants || []).map((v) => {
+                    const isSelected = state.selected[g.axis] === v.sku;
+                    return {
+                        ...v,
+                        selected: isSelected,
+                        ariaPressed: isSelected ? 'true' : 'false',
+                        variantClass: this._computeVariantClass(g, isSelected),
+                    };
+                });
+                return { ...g, variants };
+            });
+            return {
+                ...item,
+                variantGroups,
+                quantity: state.quantity,
+                quantityLabel: String(state.quantity),
+                canDecrement: state.quantity > 1,
+                decrementDisabled: state.quantity <= 1,
+            };
+        });
+    }
+
+    /**
+     * Returns the cached state record for a details card, lazily creating one
+     * with sensible defaults (qty 1, first variant of each axis selected) the
+     * first time we render that card.
+     * @param {object} item - A normalized details item from `items`.
+     * @returns {{ quantity: number, selected: Record<string, string> }}
+     * @private
+     */
+    _initOrGetState(item) {
+        const existing = this._state.get(item.key);
+        if (existing) return existing;
+        const selected = {};
+        (item.variantGroups || []).forEach((g) => {
+            const first = Array.isArray(g.variants) ? g.variants[0] : null;
+            if (first && first.sku) selected[g.axis] = first.sku;
+        });
+        const fresh = { quantity: 1, selected };
+        this._state.set(item.key, fresh);
+        return fresh;
+    }
+
+    /**
+     * Resolves the CSS class for a single variant chip/tile based on its
+     * group's render style and current selected state.
+     * @param {object} group - Variant group; carries the `isSwatch` etc. flags.
+     * @param {boolean} isSelected
+     * @returns {string}
+     * @private
+     */
+    _computeVariantClass(group, isSelected) {
+        let base = 'rich-message__variant';
+        if (group.isSwatch) base += ' rich-message__variant--swatch';
+        else if (group.isSquareTile) base += ' rich-message__variant--tile-square';
+        else base += ' rich-message__variant--tile-label';
+        return isSelected ? `${base} is-selected` : base;
+    }
+
+    /**
+     * Handles a click on a product tile inside a `<tray>`. Forwards the
+     * product name verbatim so the agent can echo back richer context.
+     * @param {Event} event
      */
     handleProductClick(event) {
         const name = event.currentTarget?.dataset?.name;
@@ -90,5 +196,95 @@ export default class RichMessageRenderer extends LightningElement {
         const value = event.currentTarget?.dataset?.value;
         if (!value) return;
         this.dispatchEvent(new CustomEvent('selectsuggestion', { detail: { value } }));
+    }
+
+    /**
+     * Handles a click on a variant chip/tile inside a details card. Updates
+     * the per-axis selection for that card and bumps `_tick` so the chip's
+     * `is-selected` ring tracks the click on the next render.
+     * @param {Event} event
+     */
+    handleVariantSelect(event) {
+        const itemKey = event.currentTarget?.dataset?.itemKey;
+        const axis = event.currentTarget?.dataset?.axis;
+        const sku = event.currentTarget?.dataset?.sku;
+        // eslint-disable-next-line no-console
+        console.log('[rich-message] variant click', { itemKey, axis, sku });
+        if (!itemKey || !axis || !sku) return;
+        const state = this._state.get(itemKey);
+        if (!state || state.selected[axis] === sku) return;
+        this._state.set(itemKey, {
+            ...state,
+            selected: { ...state.selected, [axis]: sku },
+        });
+        this._tick++;
+    }
+
+    /**
+     * Decrement the quantity for a details card; floored at 1.
+     * @param {Event} event
+     */
+    handleQuantityDecrement(event) {
+        const itemKey = event.currentTarget?.dataset?.itemKey;
+        const state = this._state.get(itemKey);
+        // eslint-disable-next-line no-console
+        console.log('[rich-message] qty- click', { itemKey, currentQty: state?.quantity });
+        if (!state || state.quantity <= 1) return;
+        this._state.set(itemKey, { ...state, quantity: state.quantity - 1 });
+        this._tick++;
+    }
+
+    /**
+     * Increment the quantity for a details card. No upper bound — backend
+     * cart limits are enforced on the server when the message is sent.
+     * @param {Event} event
+     */
+    handleQuantityIncrement(event) {
+        const itemKey = event.currentTarget?.dataset?.itemKey;
+        const state = this._state.get(itemKey);
+        // eslint-disable-next-line no-console
+        console.log('[rich-message] qty+ click', { itemKey, currentQty: state?.quantity });
+        if (!state) return;
+        this._state.set(itemKey, { ...state, quantity: state.quantity + 1 });
+        this._tick++;
+    }
+
+    /**
+     * Fires the `addtocart` event for a details card, building the payload in
+     * the same `{ quantity, productName, productId, variantDetails }` shape
+     * that `c-dynamic-content-renderer#handleAddToCart` already consumes (and
+     * already maps to a localized i18n message). For multi-axis cards, all
+     * selected variant SKUs are joined with `+` so the agent's router can see
+     * the full combo.
+     * @param {Event} event
+     */
+    handleDetailsAddToCart(event) {
+        const itemKey = event.currentTarget?.dataset?.itemKey;
+        const raw = Array.isArray(this.items) ? this.items : [];
+        const item = raw.find((i) => i && i.key === itemKey);
+        if (!item) return;
+        const state = this._state.get(itemKey) || { quantity: 1, selected: {} };
+
+        const variantDetails = [];
+        const variantSkus = [];
+        (item.variantGroups || []).forEach((g) => {
+            const selectedSku = state.selected[g.axis];
+            const variant = (g.variants || []).find((v) => v.sku === selectedSku);
+            if (variant) {
+                variantDetails.push({ label: g.axisLabel || g.axis, displayName: variant.name });
+                if (variant.sku) variantSkus.push(variant.sku);
+            }
+        });
+
+        const productId = variantSkus.length > 0 ? variantSkus.join('+') : item.sku || '';
+        const detail = {
+            quantity: state.quantity,
+            productName: item.name,
+            productId,
+            variantDetails,
+        };
+        // eslint-disable-next-line no-console
+        console.log('[rich-message] add to cart', detail);
+        this.dispatchEvent(new CustomEvent('addtocart', { detail }));
     }
 }

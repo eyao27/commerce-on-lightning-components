@@ -61,7 +61,8 @@
                 suggestions={dynamicComponentData.suggestions}
                 configuration={configuration}
                 onselectproduct={handleSelectProductTile}
-                onselectsuggestion={handleSelectSuggestion}></c-rich-message-renderer>
+                onselectsuggestion={handleSelectSuggestion}
+                onaddtocart={handleAddToCart}></c-rich-message-renderer>
         </template>
         <template lwc:elseif={isConvContextData}>
             <div class={richTextClasses}>

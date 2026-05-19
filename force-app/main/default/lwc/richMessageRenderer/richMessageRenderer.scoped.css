@@ -51,6 +51,30 @@
     --ref-c-rich-message-suggestion-font-size: 0.8125rem;
     --ref-c-rich-message-suggestion-hover-bg: #f4f6fa;
     --ref-c-rich-message-suggestion-hover-border-color: #b7c0ce;
+
+    /* Details card */
+    --ref-c-rich-message-details-bg: #ffffff;
+    --ref-c-rich-message-details-border-color: rgba(23, 23, 23, 0.08);
+    --ref-c-rich-message-details-radius: 1rem;
+    --ref-c-rich-message-details-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    --ref-c-rich-message-details-image-size: 5.5rem;
+    --ref-c-rich-message-details-name-color: #181818;
+    --ref-c-rich-message-details-price-color: #0b1220;
+
+    /* Variant chips/tiles */
+    --ref-c-rich-message-variant-border-color: #d9dfe7;
+    --ref-c-rich-message-variant-bg: #ffffff;
+    --ref-c-rich-message-variant-color: #1f2937;
+    --ref-c-rich-message-variant-selected-color: #14171c;
+    --ref-c-rich-message-variant-selected-ring: rgba(20, 23, 28, 0.95);
+
+    /* Quantity stepper + Add-to-Cart button */
+    --ref-c-rich-message-qty-border-color: #d9dfe7;
+    --ref-c-rich-message-qty-bg: #ffffff;
+    --ref-c-rich-message-qty-color: #14171c;
+    --ref-c-rich-message-cta-bg: #14171c;
+    --ref-c-rich-message-cta-color: #ffffff;
+    --ref-c-rich-message-cta-hover-bg: #2a2f38;
 }
 
 /* ===== BUBBLE LAYOUT ============================================ */
@@ -271,10 +295,296 @@
     transform: translateY(1px);
 }
 
+/* ===== DETAILS CARD ============================================ */
+.rich-message__details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    background: var(--ref-c-rich-message-details-bg);
+    border: 1px solid var(--ref-c-rich-message-details-border-color);
+    border-radius: var(--ref-c-rich-message-details-radius);
+    box-shadow: var(--ref-c-rich-message-details-shadow);
+    padding: 0.875rem 0.875rem 1rem;
+}
+
+.rich-message__details-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+}
+
+.rich-message__details-media {
+    flex: 0 0 var(--ref-c-rich-message-details-image-size);
+    width: var(--ref-c-rich-message-details-image-size);
+    height: var(--ref-c-rich-message-details-image-size);
+    border-radius: 0.625rem;
+    overflow: hidden;
+    background: linear-gradient(180deg, #f6f7fb 0%, #eef0f5 100%);
+}
+
+.rich-message__details-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.rich-message__details-headline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.rich-message__details-name {
+    margin: 0;
+    color: var(--ref-c-rich-message-details-name-color);
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.rich-message__details-price {
+    margin: 0;
+    color: var(--ref-c-rich-message-details-price-color);
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+/* ----- Features list ---------------------------------------- */
+.rich-message__details-features {
+    margin: 0;
+    padding: 0 0 0 1rem;
+    list-style: disc;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.rich-message__details-feature {
+    color: var(--ref-c-rich-message-text-color);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+}
+
+/* ----- Variant pickers -------------------------------------- */
+.rich-message__details-variant-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.rich-message__details-variant-label {
+    margin: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+.rich-message__details-variant-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.rich-message__details-variant-item {
+    display: inline-flex;
+}
+
+.rich-message__variant {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 1px solid var(--ref-c-rich-message-variant-border-color);
+    background: var(--ref-c-rich-message-variant-bg);
+    color: var(--ref-c-rich-message-variant-color);
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+        border-color 140ms ease,
+        box-shadow 140ms ease,
+        transform 140ms ease;
+}
+
+.rich-message__variant:hover,
+.rich-message__variant:focus-visible {
+    border-color: #b7c0ce;
+    outline: none;
+}
+
+.rich-message__variant:focus-visible {
+    box-shadow: 0 0 0 2px rgba(20, 115, 230, 0.45);
+}
+
+/* Color swatch (round chip) */
+.rich-message__variant--swatch {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    padding: 0;
+    background: transparent;
+}
+
+.rich-message__variant-swatch-chip {
+    display: block;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background-color: #e5e7eb; /* fallback when no color hex provided */
+    border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.rich-message__variant--swatch.is-selected {
+    border-color: var(--ref-c-rich-message-variant-selected-ring);
+    box-shadow: 0 0 0 2px var(--ref-c-rich-message-variant-selected-ring);
+}
+
+/* Square tile (size, length, volume) */
+.rich-message__variant--tile-square {
+    min-width: 2.75rem;
+    height: 2.25rem;
+    padding: 0 0.5rem;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+/* Label tile (scent, finish, style, ...) */
+.rich-message__variant--tile-label {
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.rich-message__variant--tile-square.is-selected,
+.rich-message__variant--tile-label.is-selected {
+    border-color: var(--ref-c-rich-message-variant-selected-ring);
+    color: var(--ref-c-rich-message-variant-selected-color);
+    box-shadow: inset 0 0 0 1px var(--ref-c-rich-message-variant-selected-ring);
+}
+
+/* Screen-reader-only label paired with the swatch chip */
+.rich-message__variant-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ----- Action row: quantity stepper + Add-to-Cart ----------- */
+.rich-message__details-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    flex-wrap: wrap;
+}
+
+.rich-message__details-qty {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--ref-c-rich-message-qty-border-color);
+    border-radius: 999px;
+    background: var(--ref-c-rich-message-qty-bg);
+    overflow: hidden;
+}
+
+.rich-message__details-qty-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ref-c-rich-message-qty-color);
+    width: 2rem;
+    height: 2.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 120ms ease;
+}
+
+.rich-message__details-qty-btn:hover:not(:disabled),
+.rich-message__details-qty-btn:focus-visible {
+    background: #f4f6fa;
+    outline: none;
+}
+
+.rich-message__details-qty-btn:disabled {
+    color: #b7c0ce;
+    cursor: not-allowed;
+}
+
+.rich-message__details-qty-value {
+    min-width: 1.5rem;
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ref-c-rich-message-qty-color);
+}
+
+.rich-message__details-add {
+    flex: 1 1 auto;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    background: var(--ref-c-rich-message-cta-bg);
+    color: var(--ref-c-rich-message-cta-color);
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        transform 140ms ease;
+}
+
+.rich-message__details-add:hover,
+.rich-message__details-add:focus-visible {
+    background: var(--ref-c-rich-message-cta-hover-bg);
+    outline: none;
+}
+
+.rich-message__details-add:focus-visible {
+    box-shadow: 0 0 0 2px rgba(20, 115, 230, 0.45);
+}
+
+.rich-message__details-add:active {
+    transform: translateY(1px);
+}
+
 /* ===== RESPONSIVE =============================================== */
 @media (max-width: 30rem) {
     :host {
         --ref-c-rich-message-tile-width: 9.25rem;
         --ref-c-rich-message-suggestion-font-size: 0.75rem;
+        --ref-c-rich-message-details-image-size: 4.75rem;
+    }
+
+    .rich-message__details-actions {
+        flex-direction: row;
     }
 }

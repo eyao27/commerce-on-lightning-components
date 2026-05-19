@@ -3,7 +3,7 @@
         lwc:if={hasItems}
         class="rich-message">
         <template
-            for:each={items}
+            for:each={displayItems}
             for:item="item">
             <!-- Markdown block -->
             <template lwc:if={item.isMarkdown}>
@@ -62,6 +62,132 @@
                         </template>
                     </ul>
                 </div>
+            </template>
+
+            <!-- Standalone product details card with variant pickers + qty stepper + Add to Cart -->
+            <template lwc:elseif={item.isDetails}>
+                <article
+                    key={item.key}
+                    class="rich-message__details">
+                    <div class="rich-message__details-header">
+                        <div
+                            lwc:if={item.hasImage}
+                            class="rich-message__details-media">
+                            <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                loading="lazy" />
+                        </div>
+                        <div class="rich-message__details-headline">
+                            <h3 class="rich-message__details-name">{item.name}</h3>
+                            <p
+                                lwc:if={item.hasPrice}
+                                class="rich-message__details-price">
+                                {item.price}
+                            </p>
+                        </div>
+                    </div>
+
+                    <ul
+                        lwc:if={item.hasFeatures}
+                        class="rich-message__details-features">
+                        <template
+                            for:each={item.features}
+                            for:item="feature">
+                            <li
+                                key={feature.key}
+                                class="rich-message__details-feature">
+                                {feature.text}
+                            </li>
+                        </template>
+                    </ul>
+
+                    <template
+                        for:each={item.variantGroups}
+                        for:item="group">
+                        <div
+                            key={group.key}
+                            class="rich-message__details-variant-group">
+                            <p class="rich-message__details-variant-label">{group.axisLabel}</p>
+                            <ul
+                                class="rich-message__details-variant-list"
+                                role="listbox"
+                                aria-label={group.axisLabel}>
+                                <template
+                                    for:each={group.variants}
+                                    for:item="variant">
+                                    <li
+                                        key={variant.key}
+                                        class="rich-message__details-variant-item">
+                                        <button
+                                            type="button"
+                                            class={variant.variantClass}
+                                            role="option"
+                                            aria-pressed={variant.ariaPressed}
+                                            title={variant.name}
+                                            data-item-key={item.key}
+                                            data-axis={group.axis}
+                                            data-sku={variant.sku}
+                                            onclick={handleVariantSelect}>
+                                            <span
+                                                lwc:if={group.isSwatch}
+                                                class="rich-message__variant-swatch-chip"
+                                                style={variant.swatchStyle}
+                                                aria-hidden="true"></span>
+                                            <span
+                                                lwc:if={group.isSwatch}
+                                                class="rich-message__variant-sr">
+                                                {variant.name}
+                                            </span>
+                                            <span
+                                                lwc:else
+                                                class="rich-message__variant-label">
+                                                {variant.name}
+                                            </span>
+                                        </button>
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+                    </template>
+
+                    <div class="rich-message__details-actions">
+                        <div
+                            class="rich-message__details-qty"
+                            role="group"
+                            aria-label="Quantity">
+                            <button
+                                type="button"
+                                class="rich-message__details-qty-btn"
+                                aria-label="Decrease quantity"
+                                data-item-key={item.key}
+                                disabled={item.decrementDisabled}
+                                onclick={handleQuantityDecrement}>
+                                −
+                            </button>
+                            <span
+                                class="rich-message__details-qty-value"
+                                aria-live="polite">
+                                {item.quantityLabel}
+                            </span>
+                            <button
+                                type="button"
+                                class="rich-message__details-qty-btn"
+                                aria-label="Increase quantity"
+                                data-item-key={item.key}
+                                onclick={handleQuantityIncrement}>
+                                +
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            class="rich-message__details-add"
+                            data-item-key={item.key}
+                            onclick={handleDetailsAddToCart}>
+                            Add to cart
+                        </button>
+                    </div>
+                </article>
             </template>
         </template>
 

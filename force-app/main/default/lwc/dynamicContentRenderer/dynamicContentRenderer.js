@@ -19,6 +19,9 @@ import {
     SUGGESTED_ACTIONS_TYPES,
     SUGGESTED_ACTIONS_OPTIONS_TYPES,
     RICH_COMPONENT_TYPES,
+    RICH_IMG_URL_PREFIX,
+    RICH_IMG_URL_SUFFIX,
+    VARIANT_AXIS_STYLE,
 } from './constants';
 
 /**
@@ -868,6 +871,32 @@ export default class DynamicContentRenderer extends LightningElement {
 
         // Determine content type based on sender role and attempts to parse nested JSON
         if (typeof staticTextContent === 'string') {
+            // ---- XML-tagged rich message (markdown + <tray> + <suggestions>) ----
+            // Agent/Chatbot now ships free-form responses as compact markdown
+            // with inline XML tags (rather than a JSON envelope) to save tokens.
+            // Anything that doesn't open with `{`, `[`, `"{`, or `"[` is treated
+            // as this format. Typed JSON payloads (product recommendations,
+            // cart summary, etc.) still hit the `{` / `[` openers and continue
+            // through the JSON ladder below unchanged.
+            if (senderRole !== ENDUSER && !this._looksLikeJsonShape(staticTextContent)) {
+                // Diagnostic: dump the raw agent text and the parser output so
+                // we can compare what the LLM actually emitted against what the
+                // renderer received (especially useful for suggestion/feature
+                // bullet formatting bugs). Remove or silence when noise becomes
+                // a problem.
+                /* eslint-disable no-console */
+                console.groupCollapsed('[rich-message] agent payload received');
+                console.log('raw text (length=%d):\n%s', staticTextContent.length, staticTextContent);
+                const parsed = this._parseRichXmlMessage(staticTextContent);
+                console.log('parsed components (%d):', parsed.components.length, parsed.components);
+                console.log('parsed suggestions (%d):', parsed.suggestions.length, parsed.suggestions);
+                console.groupEnd();
+                /* eslint-enable no-console */
+                this._parsedMessageContent = parsed;
+                this._currentContentType = CONTENT_TYPES.RICH_COMPONENT_LIST;
+                return;
+            }
+
             // ---- Fast path: parse as-is (and handle double-encoded if needed) ----
             try {
                 let once = JSON.parse(staticTextContent);
@@ -1246,6 +1275,7 @@ export default class DynamicContentRenderer extends LightningElement {
                     type: RICH_COMPONENT_TYPES.MARKDOWN,
                     isMarkdown: true,
                     isProducts: false,
+                    isDetails: false,
                     htmlContent: this._parseMarkdownToHtml(raw),
                 });
                 return;
@@ -1273,7 +1303,69 @@ export default class DynamicContentRenderer extends LightningElement {
                     type: RICH_COMPONENT_TYPES.PRODUCTS,
                     isMarkdown: false,
                     isProducts: true,
+                    isDetails: false,
                     products: normalized,
+                });
+                return;
+            }
+
+            if (entry.type === RICH_COMPONENT_TYPES.DETAILS) {
+                const d = entry.data || {};
+                if (!d.name && !d.sku) return;
+
+                const features = Array.isArray(d.features)
+                    ? d.features
+                          .filter((t) => typeof t === 'string' && t.trim().length > 0)
+                          .map((text, fi) => ({ key: `${key}-f${fi}`, text }))
+                    : [];
+
+                const variantGroups = Array.isArray(d.variantGroups)
+                    ? d.variantGroups
+                          .filter((g) => g && Array.isArray(g.variants) && g.variants.length > 0)
+                          .map((g, gi) => {
+                              const style = this._getVariantAxisStyle(g.axis);
+                              const variants = g.variants.map((v, vi) => {
+                                  const hasColor = typeof v.color === 'string' && v.color.length > 0;
+                                  return {
+                                      key: `${key}-g${gi}-v${vi}`,
+                                      name: v.name || '',
+                                      sku: v.sku || '',
+                                      color: v.color || '',
+                                      hasColor,
+                                      // Inline style only emitted when we have a real hex; lets
+                                      // swatch fall back to its solid placeholder color otherwise.
+                                      swatchStyle: hasColor ? `background-color: ${v.color};` : '',
+                                  };
+                              });
+                              return {
+                                  key: `${key}-g${gi}`,
+                                  axis: g.axis,
+                                  axisLabel: this._formatVariantAxisLabel(g.axis),
+                                  isSwatch: style === 'swatch',
+                                  isSquareTile: style === 'square-tile',
+                                  isLabelTile: style === 'label-tile',
+                                  variants,
+                              };
+                          })
+                    : [];
+
+                const imageUrl = this._resolveProductImageUrl(d.sku);
+                items.push({
+                    key,
+                    type: RICH_COMPONENT_TYPES.DETAILS,
+                    isMarkdown: false,
+                    isProducts: false,
+                    isDetails: true,
+                    name: d.name || '',
+                    price: d.price || '',
+                    sku: d.sku || '',
+                    imageUrl,
+                    hasImage: imageUrl.length > 0,
+                    hasPrice: typeof d.price === 'string' && d.price.trim().length > 0,
+                    features,
+                    hasFeatures: features.length > 0,
+                    variantGroups,
+                    hasVariantGroups: variantGroups.length > 0,
                 });
             }
         });
@@ -1427,6 +1519,360 @@ export default class DynamicContentRenderer extends LightningElement {
         const wrapped = obj.richComponentList;
         if (wrapped && typeof wrapped === 'object' && Array.isArray(wrapped.components)) return wrapped;
         return null;
+    }
+
+    // =========================================================
+    // XML-tagged rich message parser
+    // -------------------------------------------------------
+    // The agent now ships free-form responses as markdown text with a small set
+    // of inline XML tags (`<tray>` for product carousels, `<suggestions>` for
+    // follow-up pills) instead of a full JSON envelope, to cut tokens on the
+    // wire. The parser below converts that wire format into the same
+    // `{ components, suggestions }` shape the existing `processRichComponentList`
+    // data-processor and `c-rich-message-renderer` leaf already consume, so the
+    // rest of the pipeline is untouched.
+    // =========================================================
+
+    /**
+     * Cheap shape check: does the staticContent text look like a JSON payload
+     * (typed B2C* response) vs. a free-form markdown+XML message? Used as a
+     * router-gate so we don't waste a parse attempt and so the typed JSON
+     * payloads keep flowing through their existing ladder.
+     *
+     * Accepts a leading `"` because some payloads arrive double-encoded with
+     * the inner JSON wrapped in a string literal.
+     * @param {string} text - Raw staticContent string.
+     * @returns {boolean} True when the text starts with `{`, `[`, `"{`, or `"[`.
+     * @private
+     */
+    _looksLikeJsonShape(text) {
+        if (typeof text !== 'string') return false;
+        const trimmed = text.trim();
+        if (!trimmed) return false;
+        if (trimmed[0] === '{' || trimmed[0] === '[') return true;
+        return /^"\s*[{[]/.test(trimmed);
+    }
+
+    /**
+     * Parses the XML-tagged rich-message format into the legacy rich-component-
+     * list envelope (`{ components, suggestions }`).
+     *
+     * Recognized top-level tags (all optional, nesting only allowed inside
+     * `<details>` for its `<features>` and `<variant_group>` children):
+     *
+     *   <tray>
+     *     <p name="..." sku="<skuId>" price="..." caption="..." />
+     *     ...
+     *   </tray>
+     *
+     *   <details name="..." price="..." sku="...">
+     *     <features>- bullet …</features>
+     *     <variant_group name="color">
+     *       <variant name="Joy" color="#E6A1B0" sku="..." />
+     *     </variant_group>
+     *   </details>
+     *
+     *   <suggestions>
+     *   - first follow-up
+     *   - second follow-up
+     *   </suggestions>
+     *
+     * Everything outside those tags is emitted as a markdown component in
+     * document order, so a single bubble can interleave prose, product
+     * carousels, details cards, and a trailing pill row exactly as authored.
+     *
+     * When the input has no recognized tags at all, the entire text becomes a
+     * single markdown component so plain agent prose still flows through the
+     * rich-message renderer (and gets proper markdown formatting).
+     * @param {string} text - Raw staticContent text from the agent.
+     * @returns {{components: Array<object>, suggestions: Array<string>}}
+     * @private
+     */
+    _parseRichXmlMessage(text) {
+        const components = [];
+        let suggestions = [];
+        if (typeof text !== 'string' || text.length === 0) {
+            return { components, suggestions };
+        }
+
+        // Capture three groups: tag name, opening-tag attribute string, inner
+        // body. The attrs group is only meaningful for `<details>` (the others
+        // carry no attributes today) but pulling it out uniformly keeps the
+        // switch below simple. Non-greedy body so adjacent blocks separated by
+        // markdown aren't collapsed into one giant tag.
+        const blockRegex = /<(tray|suggestions|details)\b([^>]*)>([\s\S]*?)<\/\1>/g;
+        let lastIndex = 0;
+        let match;
+        while ((match = blockRegex.exec(text)) !== null) {
+            if (match.index > lastIndex) {
+                const md = text.slice(lastIndex, match.index).trim();
+                if (md) components.push({ type: RICH_COMPONENT_TYPES.MARKDOWN, data: md });
+            }
+            const tagName = match[1];
+            const openAttrs = match[2];
+            const inner = match[3];
+            if (tagName === 'tray') {
+                const products = this._parseRichTrayProducts(inner);
+                if (products.length > 0) {
+                    components.push({ type: RICH_COMPONENT_TYPES.PRODUCTS, data: products });
+                }
+            } else if (tagName === 'details') {
+                const details = this._parseRichDetails(openAttrs, inner);
+                if (details) components.push({ type: RICH_COMPONENT_TYPES.DETAILS, data: details });
+            } else {
+                // `<suggestions>` — only the most recent one wins; the format
+                // doesn't allow multiple trailing pill rows in a single bubble.
+                suggestions = this._parseRichSuggestionBullets(inner);
+            }
+            lastIndex = match.index + match[0].length;
+        }
+
+        // Tail handling: anything after the last properly-closed block. If the
+        // LLM forgot the closing tag (commonly `</suggestions>` at the end of
+        // a message), salvage it by treating the rest of the tail as that
+        // block's body — otherwise the whole block would degrade to literal
+        // markdown text with a stray `<suggestions>` token in the bubble.
+        if (lastIndex < text.length) {
+            const tail = text.slice(lastIndex);
+            const unclosed = /<(tray|suggestions|details)\b([^>]*)>/.exec(tail);
+            if (unclosed) {
+                const preMd = tail.slice(0, unclosed.index).trim();
+                if (preMd) components.push({ type: RICH_COMPONENT_TYPES.MARKDOWN, data: preMd });
+
+                const tagName = unclosed[1];
+                const openAttrs = unclosed[2];
+                const inner = tail.slice(unclosed.index + unclosed[0].length);
+                // eslint-disable-next-line no-console
+                console.log('[rich-message] tolerating unclosed <%s> at tail', tagName);
+                if (tagName === 'tray') {
+                    const products = this._parseRichTrayProducts(inner);
+                    if (products.length > 0) {
+                        components.push({ type: RICH_COMPONENT_TYPES.PRODUCTS, data: products });
+                    }
+                } else if (tagName === 'details') {
+                    const details = this._parseRichDetails(openAttrs, inner);
+                    if (details) components.push({ type: RICH_COMPONENT_TYPES.DETAILS, data: details });
+                } else {
+                    // `<suggestions>` — overrides any previously-seen suggestions
+                    // since the tail block is the most recent in document order.
+                    suggestions = this._parseRichSuggestionBullets(inner);
+                }
+            } else {
+                const tailMd = tail.trim();
+                if (tailMd) components.push({ type: RICH_COMPONENT_TYPES.MARKDOWN, data: tailMd });
+            }
+        }
+
+        // No tags at all → render the whole thing as a single markdown chunk.
+        if (components.length === 0 && suggestions.length === 0) {
+            const trimmed = text.trim();
+            if (trimmed) components.push({ type: RICH_COMPONENT_TYPES.MARKDOWN, data: trimmed });
+        }
+
+        return { components, suggestions };
+    }
+
+    /**
+     * Extracts the product entries from a `<tray>` block body. Each entry is a
+     * `<p name="..." sku="..." price="..." caption="..." />` self-closing tag,
+     * where `sku` is the bare Sephora SKU id (e.g. `s2536308`).
+     *
+     * Tags missing both `name` and an image source are dropped (nothing usable
+     * to render). The image source is read from `sku` first; `img` is accepted
+     * as a backwards-compat alias for older payloads that sent the full URL.
+     * Both are resolved through `_resolveProductImageUrl`, which hard-codes the
+     * Sephora CDN prefix/suffix for bare ids and passes absolute URLs through.
+     * @param {string} inner - Text between `<tray>` and `</tray>`.
+     * @returns {Array<{name: string, imageUrl: string, price: string, caption: string}>}
+     * @private
+     */
+    _parseRichTrayProducts(inner) {
+        const products = [];
+        if (typeof inner !== 'string' || !inner.trim()) return products;
+        const pRegex = /<p\b\s+([^>]*)>/g;
+        let m;
+        while ((m = pRegex.exec(inner)) !== null) {
+            // `[^>]*` greedily includes the trailing `/` on self-closing tags;
+            // strip it before parsing attrs so it isn't mistaken for an attr.
+            const attrStr = m[1].replace(/\/\s*$/, '').trim();
+            const attrs = this._parseRichXmlAttrs(attrStr);
+            const imgSrc = attrs.sku || attrs.img;
+            if (!attrs.name && !imgSrc) continue;
+            products.push({
+                name: attrs.name || '',
+                imageUrl: this._resolveProductImageUrl(imgSrc),
+                price: attrs.price || '',
+                caption: attrs.caption || '',
+            });
+        }
+        return products;
+    }
+
+    /**
+     * Parses double-quoted XML-style attributes (`key="value"`) from a single
+     * tag's attribute string into a plain object. Tokens that don't match the
+     * pattern are silently skipped so one malformed attribute doesn't drop the
+     * rest of the tag.
+     * @param {string} attrString - Raw attribute portion of a tag (no `<`/`>`).
+     * @returns {Record<string, string>}
+     * @private
+     */
+    _parseRichXmlAttrs(attrString) {
+        const out = {};
+        if (typeof attrString !== 'string' || !attrString) return out;
+        const attrRegex = /([A-Za-z_:][\w:.-]*)\s*=\s*"([^"]*)"/g;
+        let m;
+        while ((m = attrRegex.exec(attrString)) !== null) {
+            out[m[1]] = m[2];
+        }
+        return out;
+    }
+
+    /**
+     * Resolves the image source on a tray product into a full image URL.
+     * Pass-through for absolute `http(s)://` URLs (backwards compatibility for
+     * the earlier `img="…full URL…"` form); otherwise wraps the bare SKU id
+     * with the Sephora CDN prefix/suffix declared in `constants.js`.
+     * @param {string|undefined} src - Either an absolute URL or a bare SKU id.
+     * @returns {string} Resolved image URL, or empty string when no usable input.
+     * @private
+     */
+    _resolveProductImageUrl(src) {
+        if (typeof src !== 'string') return '';
+        const trimmed = src.trim();
+        if (!trimmed) return '';
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        return `${RICH_IMG_URL_PREFIX}${trimmed}${RICH_IMG_URL_SUFFIX}`;
+    }
+
+    /**
+     * Pulls bullet lines out of a `<suggestions>` (or `<features>`) block.
+     * Accepts both `-` and `*` markers and strips surrounding whitespace;
+     * non-bullet lines (blank lines, stray markdown) are ignored.
+     * @param {string} inner - Block body text.
+     * @returns {Array<string>}
+     * @private
+     */
+    _parseRichSuggestionBullets(inner) {
+        if (typeof inner !== 'string') return [];
+        return inner
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => /^[-*]\s+/.test(line))
+            .map((line) => line.replace(/^[-*]\s+/, '').trim())
+            .filter(Boolean);
+    }
+
+    /**
+     * Parses a `<details>` block — opening-tag attributes (`name`, `price`,
+     * `sku`) plus the inner body (optional `<features>` bullets and zero-or-
+     * more `<variant_group>` blocks) — into a normalized details payload.
+     *
+     * Returns `null` when neither a usable `name` nor `sku` is present so the
+     * caller can simply skip the broken block without aborting the rest of
+     * the message.
+     * @param {string} openAttrs - Attribute string from the opening `<details ...>` tag.
+     * @param {string} inner - Body text between `<details>` and `</details>`.
+     * @returns {object|null}
+     * @private
+     */
+    _parseRichDetails(openAttrs, inner) {
+        const attrs = this._parseRichXmlAttrs(openAttrs);
+        if (!attrs.name && !attrs.sku) return null;
+
+        // Features are optional. The block body is a markdown bullet list,
+        // identical in shape to the `<suggestions>` body, so we reuse the
+        // bullet parser for free.
+        let features = [];
+        const featMatch =
+            typeof inner === 'string'
+                ? inner.match(/<features\b[^>]*>([\s\S]*?)<\/features>/)
+                : null;
+        if (featMatch) {
+            features = this._parseRichSuggestionBullets(featMatch[1]);
+        }
+
+        // Variant groups — zero, one, or many per details block. Each group's
+        // `name` attribute names the axis (color, size, scent, ...) and its
+        // body holds the self-closing `<variant />` tags.
+        const variantGroups = [];
+        const vgRegex = /<variant_group\b([^>]*)>([\s\S]*?)<\/variant_group>/g;
+        let vg;
+        while (typeof inner === 'string' && (vg = vgRegex.exec(inner)) !== null) {
+            const groupAttrs = this._parseRichXmlAttrs(vg[1]);
+            const axis = typeof groupAttrs.name === 'string' ? groupAttrs.name.trim().toLowerCase() : '';
+            if (!axis) continue;
+            const variants = this._parseRichVariants(vg[2]);
+            if (variants.length === 0) continue;
+            variantGroups.push({ axis, variants });
+        }
+
+        return {
+            name: attrs.name || '',
+            price: attrs.price || '',
+            sku: attrs.sku || '',
+            features,
+            variantGroups,
+        };
+    }
+
+    /**
+     * Extracts self-closing `<variant name="..." sku="..." [color="..."] />`
+     * tags from a `<variant_group>` body. Variants missing both `sku` and
+     * `name` are dropped (nothing usable to render or send back to the agent).
+     * @param {string} inner - Text between `<variant_group>` and `</variant_group>`.
+     * @returns {Array<{name: string, sku: string, color: string}>}
+     * @private
+     */
+    _parseRichVariants(inner) {
+        const variants = [];
+        if (typeof inner !== 'string') return variants;
+        const vRegex = /<variant\b\s+([^>]*)>/g;
+        let m;
+        while ((m = vRegex.exec(inner)) !== null) {
+            // Strip the trailing `/` on self-closing tags before parsing attrs.
+            const attrStr = m[1].replace(/\/\s*$/, '').trim();
+            const a = this._parseRichXmlAttrs(attrStr);
+            if (!a.sku && !a.name) continue;
+            variants.push({
+                name: a.name || '',
+                sku: a.sku || '',
+                color: a.color || '',
+            });
+        }
+        return variants;
+    }
+
+    /**
+     * Picks the visual treatment for a variant group based on its axis name.
+     *   - `color`, `shade`                  → round color swatches
+     *   - `size`, `length`, `volume`        → compact square text tiles
+     *   - everything else (scent, finish…)  → wider label tiles
+     * Centralized here so the leaf template can stay a dumb switch on the
+     * boolean flags set during normalization.
+     * @param {string} axis - Lowercased axis name from the agent.
+     * @returns {'swatch' | 'square-tile' | 'label-tile'}
+     * @private
+     */
+    _getVariantAxisStyle(axis) {
+        const a = typeof axis === 'string' ? axis.toLowerCase() : '';
+        if (VARIANT_AXIS_STYLE.SWATCH_AXES.includes(a)) return 'swatch';
+        if (VARIANT_AXIS_STYLE.SQUARE_TILE_AXES.includes(a)) return 'square-tile';
+        return 'label-tile';
+    }
+
+    /**
+     * Title-cases a single-word axis name for use as the variant group's
+     * visible label (`color` → `Color`, `shade` → `Shade`). Multi-word or
+     * already-mixed-case axes are returned unchanged so we don't mangle them.
+     * @param {string} axis
+     * @returns {string}
+     * @private
+     */
+    _formatVariantAxisLabel(axis) {
+        if (typeof axis !== 'string' || !axis) return '';
+        if (/[A-Z]/.test(axis) || /\s/.test(axis)) return axis;
+        return axis.charAt(0).toUpperCase() + axis.slice(1);
     }
 
     /**

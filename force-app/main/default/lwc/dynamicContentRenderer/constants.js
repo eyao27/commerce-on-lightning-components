@@ -33,7 +33,33 @@ export const CONTENT_TYPES = Object.freeze({
 export const RICH_COMPONENT_TYPES = Object.freeze({
     MARKDOWN: 'markdown',
     PRODUCTS: 'products',
+    // A standalone product card emitted by the agent as an inline `<details>`
+    // tag. Carries product info (name, price, sku → image), an optional bullet
+    // feature list, and zero-or-more variant axes (color/shade swatches, size
+    // tiles, etc.). The leaf renderer also owns a quantity stepper and an
+    // Add-to-Cart button that bubble back through `handleAddToCart`.
+    DETAILS: 'details',
 });
+
+// --- Variant Axis Render Style ---
+// Maps the `<variant_group name="...">` axis to one of three visual treatments
+// in the details card. Used by both the data processor (sets boolean flags on
+// the variant group) and the leaf template (which switches on those flags).
+export const VARIANT_AXIS_STYLE = Object.freeze({
+    // Round color chips painted with the variant `color` hex.
+    SWATCH_AXES: Object.freeze(['color', 'shade']),
+    // Square tiles showing the variant `name` (e.g. "60ml", "Mini 1.2g").
+    SQUARE_TILE_AXES: Object.freeze(['size', 'length', 'volume']),
+    // Everything else (scent, finish, style, ...) renders as a wider label tile.
+});
+
+// --- Rich Component List Image URL Construction ---
+// To minimize tokens on the wire, the agent emits only a bare product SKU id
+// (e.g. "s2536308") in the `<p img="...">` attribute. We wrap it with the
+// hard-coded Sephora CDN prefix/suffix below to form the displayable URL.
+// Centralized here so a future CDN swap is a one-line change.
+export const RICH_IMG_URL_PREFIX = 'https://www.sephora.com/productimages/sku/';
+export const RICH_IMG_URL_SUFFIX = '-main-zoom.jpg';
 
 // --- Component Configuration Mapping ---
 export const CONTENT_TYPE_COMPONENT_MAP = Object.freeze({
@@ -60,7 +86,7 @@ export const CONTENT_TYPE_COMPONENT_MAP = Object.freeze({
     [CONTENT_TYPES.RICH_COMPONENT_LIST]: {
         componentName: 'c-rich-message-renderer',
         dataProcessor: 'processRichComponentList',
-        eventHandlers: ['onselectproduct', 'onselectsuggestion'],
+        eventHandlers: ['onselectproduct', 'onselectsuggestion', 'onaddtocart'],
     },
 });
 
