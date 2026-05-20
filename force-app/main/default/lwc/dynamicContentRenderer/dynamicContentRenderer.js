@@ -769,6 +769,26 @@ export default class DynamicContentRenderer extends LightningElement {
     }
 
     /**
+     * Handles a click on the Checkout button inside a rich-message `<cart>`
+     * panel. Per the schema, the checkout URL is owned by the front-end and
+     * NOT emitted by the agent. For the in-bubble cart we simply send the
+     * shopper's intent back as an utterance, which the cart subagent already
+     * knows how to route (it either pushes the storefront's checkout URL or
+     * walks the shopper through the express checkout flow). The `cartId` in
+     * the event detail is currently informational only.
+     * @param {CustomEvent} event - `event.detail` contains `{ cartId }`.
+     */
+    @api
+    handleRichCartCheckout(event) {
+        const cartId = event?.detail?.cartId || '';
+        // eslint-disable-next-line no-console
+        console.log('[dynamic-content-renderer] rich cart checkout', { cartId });
+        if (this.configuration?.util?.sendTextMessage) {
+            this.configuration.util.sendTextMessage('Proceed to checkout');
+        }
+    }
+
+    /**
      * Handles the "Apply Coupon" action from the cart summary component.
      * It extracts the coupon code from the event detail and sends a text message
      * with the format "Apply coupon code {code}".
@@ -1276,6 +1296,7 @@ export default class DynamicContentRenderer extends LightningElement {
                     isMarkdown: true,
                     isProducts: false,
                     isDetails: false,
+                    isCart: false,
                     htmlContent: this._parseMarkdownToHtml(raw),
                 });
                 return;
@@ -1291,6 +1312,7 @@ export default class DynamicContentRenderer extends LightningElement {
                         imageUrl: typeof p.imageUrl === 'string' ? p.imageUrl : '',
                         price: typeof p.price === 'string' || typeof p.price === 'number' ? String(p.price) : '',
                         caption: typeof p.caption === 'string' ? p.caption : '',
+                        outOfStock: p.outOfStock === true,
                         hasImage: typeof p.imageUrl === 'string' && p.imageUrl.length > 0,
                         hasCaption: typeof p.caption === 'string' && p.caption.trim().length > 0,
                         hasPrice:
@@ -1304,6 +1326,7 @@ export default class DynamicContentRenderer extends LightningElement {
                     isMarkdown: false,
                     isProducts: true,
                     isDetails: false,
+                    isCart: false,
                     products: normalized,
                 });
                 return;
@@ -1349,23 +1372,105 @@ export default class DynamicContentRenderer extends LightningElement {
                           })
                     : [];
 
-                const imageUrl = this._resolveProductImageUrl(d.sku);
+                // Per v4 schema, `<details>` carries `imageSuffix` directly
+                // (resolved upstream by `_parseRichDetails`). Fall back to
+                // the legacy `sku`-as-image path for older payloads.
+                const imageUrl = d.imageUrl || this._resolveProductImageUrl(d.sku);
                 items.push({
                     key,
                     type: RICH_COMPONENT_TYPES.DETAILS,
                     isMarkdown: false,
                     isProducts: false,
                     isDetails: true,
+                    isCart: false,
                     name: d.name || '',
                     price: d.price || '',
                     sku: d.sku || '',
                     imageUrl,
+                    outOfStock: d.outOfStock === true,
                     hasImage: imageUrl.length > 0,
                     hasPrice: typeof d.price === 'string' && d.price.trim().length > 0,
                     features,
                     hasFeatures: features.length > 0,
                     variantGroups,
                     hasVariantGroups: variantGroups.length > 0,
+                });
+                return;
+            }
+
+            if (entry.type === RICH_COMPONENT_TYPES.CART) {
+                const c = entry.data || {};
+                const lineItems = Array.isArray(c.lineItems)
+                    ? c.lineItems
+                          .filter((i) => i && typeof i === 'object')
+                          .map((i, ii) => ({
+                              key: `${key}-li${ii}`,
+                              name: typeof i.name === 'string' ? i.name : '',
+                              imageUrl: typeof i.imageUrl === 'string' ? i.imageUrl : '',
+                              quantity: Number.isFinite(i.quantity) && i.quantity > 0 ? i.quantity : 1,
+                              quantityLabel: String(Number.isFinite(i.quantity) && i.quantity > 0 ? i.quantity : 1),
+                              price: typeof i.price === 'string' ? i.price : '',
+                              variant: typeof i.variant === 'string' ? i.variant : '',
+                              outOfStock: i.outOfStock === true,
+                              hasImage: typeof i.imageUrl === 'string' && i.imageUrl.length > 0,
+                              hasPrice: typeof i.price === 'string' && i.price.trim().length > 0,
+                              hasVariant: typeof i.variant === 'string' && i.variant.trim().length > 0,
+                          }))
+                    : [];
+                const coupons = Array.isArray(c.coupons)
+                    ? c.coupons
+                          .filter((co) => co && typeof co === 'object' && co.code)
+                          .map((co, ci) => ({
+                              key: `${key}-co${ci}`,
+                              code: co.code,
+                              label: typeof co.label === 'string' ? co.label : '',
+                              discount: typeof co.discount === 'string' ? co.discount : '',
+                              hasLabel: typeof co.label === 'string' && co.label.trim().length > 0,
+                              hasDiscount: typeof co.discount === 'string' && co.discount.trim().length > 0,
+                          }))
+                    : [];
+                const promotions = Array.isArray(c.promotions)
+                    ? c.promotions
+                          .filter((pr) => pr && typeof pr === 'object' && pr.label)
+                          .map((pr, pi) => ({
+                              key: `${key}-pr${pi}`,
+                              label: pr.label,
+                              discount: typeof pr.discount === 'string' ? pr.discount : '',
+                              hasDiscount: typeof pr.discount === 'string' && pr.discount.trim().length > 0,
+                          }))
+                    : [];
+                const itemCount = Number.isFinite(c.itemCount) ? c.itemCount : lineItems.length;
+                const hasShipping = typeof c.shipping === 'string' && c.shipping.trim().length > 0;
+                const hasTax = typeof c.tax === 'string' && c.tax.trim().length > 0;
+                const hasDiscount = typeof c.discount === 'string' && c.discount.trim().length > 0;
+                items.push({
+                    key,
+                    type: RICH_COMPONENT_TYPES.CART,
+                    isMarkdown: false,
+                    isProducts: false,
+                    isDetails: false,
+                    isCart: true,
+                    subtotal: typeof c.subtotal === 'string' ? c.subtotal : '',
+                    total: typeof c.total === 'string' ? c.total : '',
+                    itemCount,
+                    itemCountLabel: String(itemCount),
+                    currency: typeof c.currency === 'string' ? c.currency : '',
+                    shipping: hasShipping ? c.shipping : '',
+                    tax: hasTax ? c.tax : '',
+                    discount: hasDiscount ? c.discount : '',
+                    cartId: typeof c.cartId === 'string' ? c.cartId : '',
+                    lineItems,
+                    coupons,
+                    promotions,
+                    hasLineItems: lineItems.length > 0,
+                    hasCoupons: coupons.length > 0,
+                    hasPromotions: promotions.length > 0,
+                    hasShipping,
+                    hasTax,
+                    hasDiscount,
+                    hasSubtotal: typeof c.subtotal === 'string' && c.subtotal.trim().length > 0,
+                    hasTotal: typeof c.total === 'string' && c.total.trim().length > 0,
+                    isEmpty: lineItems.length === 0,
                 });
             }
         });
@@ -1596,11 +1701,12 @@ export default class DynamicContentRenderer extends LightningElement {
         }
 
         // Capture three groups: tag name, opening-tag attribute string, inner
-        // body. The attrs group is only meaningful for `<details>` (the others
-        // carry no attributes today) but pulling it out uniformly keeps the
-        // switch below simple. Non-greedy body so adjacent blocks separated by
-        // markdown aren't collapsed into one giant tag.
-        const blockRegex = /<(tray|suggestions|details)\b([^>]*)>([\s\S]*?)<\/\1>/g;
+        // body. The attrs group is meaningful for `<details>` (name/price/
+        // imageSuffix/outOfStock) and `<cart>` (totals strip); other tags
+        // carry no attributes today but pulling them out uniformly keeps the
+        // switch below simple. Non-greedy body so adjacent blocks separated
+        // by markdown aren't collapsed into one giant tag.
+        const blockRegex = /<(tray|suggestions|details|cart)\b([^>]*)>([\s\S]*?)<\/\1>/g;
         let lastIndex = 0;
         let match;
         while ((match = blockRegex.exec(text)) !== null) {
@@ -1619,6 +1725,12 @@ export default class DynamicContentRenderer extends LightningElement {
             } else if (tagName === 'details') {
                 const details = this._parseRichDetails(openAttrs, inner);
                 if (details) components.push({ type: RICH_COMPONENT_TYPES.DETAILS, data: details });
+            } else if (tagName === 'cart') {
+                // Per schema: at most one `<cart>` per response. The cart
+                // parser always returns a defined object (including for the
+                // empty-state case), so we always emit a CART component.
+                const cart = this._parseRichCart(openAttrs, inner);
+                components.push({ type: RICH_COMPONENT_TYPES.CART, data: cart });
             } else {
                 // `<suggestions>` — only the most recent one wins; the format
                 // doesn't allow multiple trailing pill rows in a single bubble.
@@ -1634,7 +1746,7 @@ export default class DynamicContentRenderer extends LightningElement {
         // markdown text with a stray `<suggestions>` token in the bubble.
         if (lastIndex < text.length) {
             const tail = text.slice(lastIndex);
-            const unclosed = /<(tray|suggestions|details)\b([^>]*)>/.exec(tail);
+            const unclosed = /<(tray|suggestions|details|cart)\b([^>]*)>/.exec(tail);
             if (unclosed) {
                 const preMd = tail.slice(0, unclosed.index).trim();
                 if (preMd) components.push({ type: RICH_COMPONENT_TYPES.MARKDOWN, data: preMd });
@@ -1652,6 +1764,9 @@ export default class DynamicContentRenderer extends LightningElement {
                 } else if (tagName === 'details') {
                     const details = this._parseRichDetails(openAttrs, inner);
                     if (details) components.push({ type: RICH_COMPONENT_TYPES.DETAILS, data: details });
+                } else if (tagName === 'cart') {
+                    const cart = this._parseRichCart(openAttrs, inner);
+                    components.push({ type: RICH_COMPONENT_TYPES.CART, data: cart });
                 } else {
                     // `<suggestions>` — overrides any previously-seen suggestions
                     // since the tail block is the most recent in document order.
@@ -1696,16 +1811,32 @@ export default class DynamicContentRenderer extends LightningElement {
             // strip it before parsing attrs so it isn't mistaken for an attr.
             const attrStr = m[1].replace(/\/\s*$/, '').trim();
             const attrs = this._parseRichXmlAttrs(attrStr);
-            const imgSrc = attrs.sku || attrs.img;
+            // `imageSuffix` is the current Kérastase wire format (CDN path
+            // fragment). `sku` and `img` are kept as backwards-compat aliases.
+            const imgSrc = attrs.imageSuffix || attrs.sku || attrs.img;
             if (!attrs.name && !imgSrc) continue;
             products.push({
                 name: attrs.name || '',
                 imageUrl: this._resolveProductImageUrl(imgSrc),
                 price: attrs.price || '',
                 caption: attrs.caption || '',
+                outOfStock: this._parseRichBoolean(attrs.outOfStock),
             });
         }
         return products;
+    }
+
+    /**
+     * Strict boolean parsing for XML-style attribute values. Treats only the
+     * literal string `"true"` (case-insensitive) as true; everything else
+     * (missing, empty, `"false"`, garbage) is false. Used to avoid the foot-gun
+     * where JS would treat the string `"false"` as truthy.
+     * @param {string|undefined} value
+     * @returns {boolean}
+     * @private
+     */
+    _parseRichBoolean(value) {
+        return typeof value === 'string' && value.trim().toLowerCase() === 'true';
     }
 
     /**
@@ -1778,7 +1909,11 @@ export default class DynamicContentRenderer extends LightningElement {
      */
     _parseRichDetails(openAttrs, inner) {
         const attrs = this._parseRichXmlAttrs(openAttrs);
-        if (!attrs.name && !attrs.sku) return null;
+        // Schema v4: `<details>` must have at least `name`. `imageSuffix` is
+        // also required by the schema but we tolerate its absence (renders
+        // without a hero image) so a single malformed tag doesn't blank out
+        // the whole bubble.
+        if (!attrs.name && !attrs.sku && !attrs.imageSuffix) return null;
 
         // Features are optional. The block body is a markdown bullet list,
         // identical in shape to the `<suggestions>` body, so we reuse the
@@ -1807,10 +1942,15 @@ export default class DynamicContentRenderer extends LightningElement {
             variantGroups.push({ axis, variants });
         }
 
+        // Per v4: image comes from `imageSuffix` (Kérastase CDN path fragment).
+        // `sku` is kept as a backwards-compat alias for legacy callers.
+        const imgSrc = attrs.imageSuffix || attrs.sku || attrs.img;
         return {
             name: attrs.name || '',
             price: attrs.price || '',
             sku: attrs.sku || '',
+            imageUrl: this._resolveProductImageUrl(imgSrc),
+            outOfStock: this._parseRichBoolean(attrs.outOfStock),
             features,
             variantGroups,
         };
@@ -1833,14 +1973,145 @@ export default class DynamicContentRenderer extends LightningElement {
             // Strip the trailing `/` on self-closing tags before parsing attrs.
             const attrStr = m[1].replace(/\/\s*$/, '').trim();
             const a = this._parseRichXmlAttrs(attrStr);
-            if (!a.sku && !a.name) continue;
+            // Schema v4: `<variant>` only requires `name`; `sku` and `color`
+            // are not emitted by the current agent but accepted if present.
+            // When `sku` is absent, fall back to `name` as the per-axis
+            // identifier so the leaf renderer's selection state still keys
+            // off a stable string.
+            if (!a.name && !a.sku) continue;
             variants.push({
-                name: a.name || '',
-                sku: a.sku || '',
+                name: a.name || a.sku || '',
+                sku: a.sku || a.name || '',
                 color: a.color || '',
             });
         }
         return variants;
+    }
+
+    /**
+     * Parses a `<cart>` block (the cart-subagent payload). The opening tag
+     * carries the totals strip (subtotal / total / itemCount / currency,
+     * with optional shipping / tax / discount / cartId); the body carries
+     * the line items (`<p>` with cart-context attributes), applied coupons
+     * (`<coupon>`), and automatic promotions (`<promotion>`), in that order
+     * per the schema. Anything else inside the body is ignored.
+     *
+     * Lenient on shape per schema §"Parser implementation notes":
+     *  - Missing required attributes are tolerated; the renderer will hide
+     *    the totals row that has no value rather than show a blank chip.
+     *  - Unknown attributes are silently dropped.
+     *  - Empty `<cart></cart>` is valid and yields an empty-state cart.
+     * @param {string} openAttrs - Attribute string from the opening `<cart ...>` tag.
+     * @param {string} inner - Body text between `<cart>` and `</cart>`.
+     * @returns {object} Normalized cart payload (always defined).
+     * @private
+     */
+    _parseRichCart(openAttrs, inner) {
+        const attrs = this._parseRichXmlAttrs(openAttrs);
+        const lineItems = this._parseRichCartLineItems(inner);
+        const coupons = this._parseRichCoupons(inner);
+        const promotions = this._parseRichPromotions(inner);
+        const itemCountRaw = parseInt(attrs.itemCount, 10);
+        return {
+            subtotal: attrs.subtotal || '',
+            total: attrs.total || '',
+            itemCount: Number.isFinite(itemCountRaw) ? itemCountRaw : lineItems.length,
+            currency: attrs.currency || '',
+            shipping: attrs.shipping || '',
+            tax: attrs.tax || '',
+            discount: attrs.discount || '',
+            cartId: attrs.cartId || '',
+            lineItems,
+            coupons,
+            promotions,
+        };
+    }
+
+    /**
+     * Extracts `<p>` cart line items from a `<cart>` body. Uses the
+     * cart-context attribute set per the schema: `name`, `imageSuffix`,
+     * `quantity` (required); `price`, `variant`, `outOfStock` (optional).
+     * `caption` is intentionally NOT consumed here — captions are a
+     * discovery-only attribute and any stray caption is silently dropped.
+     *
+     * Quantity is coerced to a positive integer; values that don't parse
+     * fall back to 1 so the row still renders.
+     * @param {string} inner - The `<cart>` body.
+     * @returns {Array<object>}
+     * @private
+     */
+    _parseRichCartLineItems(inner) {
+        const items = [];
+        if (typeof inner !== 'string' || !inner.trim()) return items;
+        const pRegex = /<p\b\s+([^>]*)>/g;
+        let m;
+        while ((m = pRegex.exec(inner)) !== null) {
+            const attrStr = m[1].replace(/\/\s*$/, '').trim();
+            const attrs = this._parseRichXmlAttrs(attrStr);
+            const imgSrc = attrs.imageSuffix || attrs.sku || attrs.img;
+            if (!attrs.name && !imgSrc) continue;
+            const q = parseInt(attrs.quantity, 10);
+            items.push({
+                name: attrs.name || '',
+                imageUrl: this._resolveProductImageUrl(imgSrc),
+                quantity: Number.isFinite(q) && q > 0 ? q : 1,
+                price: typeof attrs.price === 'string' ? attrs.price : '',
+                variant: typeof attrs.variant === 'string' ? attrs.variant : '',
+                outOfStock: this._parseRichBoolean(attrs.outOfStock),
+            });
+        }
+        return items;
+    }
+
+    /**
+     * Extracts `<coupon code="..." label="..." discount="..." />` entries
+     * from a `<cart>` body. `code` is the only required attribute per the
+     * schema; entries without one are silently dropped.
+     * @param {string} inner - The `<cart>` body.
+     * @returns {Array<{code: string, label: string, discount: string}>}
+     * @private
+     */
+    _parseRichCoupons(inner) {
+        const out = [];
+        if (typeof inner !== 'string' || !inner.trim()) return out;
+        const re = /<coupon\b\s+([^>]*)>/g;
+        let m;
+        while ((m = re.exec(inner)) !== null) {
+            const attrStr = m[1].replace(/\/\s*$/, '').trim();
+            const a = this._parseRichXmlAttrs(attrStr);
+            if (!a.code) continue;
+            out.push({
+                code: a.code,
+                label: a.label || '',
+                discount: a.discount || '',
+            });
+        }
+        return out;
+    }
+
+    /**
+     * Extracts `<promotion label="..." discount="..." />` entries from a
+     * `<cart>` body. `label` is the only required attribute per the
+     * schema; entries without one are silently dropped.
+     * @param {string} inner - The `<cart>` body.
+     * @returns {Array<{label: string, discount: string}>}
+     * @private
+     */
+    _parseRichPromotions(inner) {
+        const out = [];
+        if (typeof inner !== 'string' || !inner.trim()) return out;
+        const re = /<promotion\b\s+([^>]*)>/g;
+        let m;
+        while ((m = re.exec(inner)) !== null) {
+            const attrStr = m[1].replace(/\/\s*$/, '').trim();
+            const a = this._parseRichXmlAttrs(attrStr);
+            if (!a.label) continue;
+            out.push({
+                label: a.label,
+                discount: a.discount || '',
+            });
+        }
+        return out;
     }
 
     /**

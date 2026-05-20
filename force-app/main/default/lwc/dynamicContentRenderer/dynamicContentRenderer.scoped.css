@@ -32,25 +32,29 @@
 :host {
     display: block; /* Ensures the component itself takes up its own space */
 
+    /* ========================================================================
+     * Kérastase brand palette — inherited by every child component via cascade.
+     * Override these to retune the entire experience in one place.
+     * ====================================================================== */
+    --ref-c-brand-black: #000000;
+    --ref-c-brand-charcoal: #1a1a1a;
+    --ref-c-brand-gold: #c8a951;
+    --ref-c-brand-gold-deep: #b8923a;
+    --ref-c-brand-cream: #faf8f3;
+    --ref-c-brand-beige: #ede4d3;
+    --ref-c-brand-text: #1a1a1a;
+    --ref-c-brand-text-muted: #6b6b6b;
+    --ref-c-brand-divider: #e8e2d4;
+
     /*
      * Public Custom Styling Hooks (--ref-c-dynamic-content-renderer-...)
      *
      * These variables are defined on the :host element, making them publicly accessible
      * and overridable by parent components or custom CSS injected into an Experience Site.
-     *
-     * Each hook's default value first attempts to use a DXP (Lightning Web Runtime)
-     * styling hook. If the DXP hook is not defined in the Experience Site's theme,
-     * it then falls back to a hardcoded value (your original CSS value).
-     *
-     * The precedence for styling will be:
-     * 1. Direct override of a `--ref-c-` hook by a consumer.
-     * 2. The value of the `--ref-c-` hook as defined here (which points to a DXP hook).
-     * 3. The value of the DXP hook from the LWR Experience Cloud site's Theme Builder.
-     * 4. The hardcoded fallback value provided within the `var()` function (your component's default).
      */
 
     /* Font styling hooks for child components */
-    --ref-c-dynamic-content-renderer-font-family: 'Helvetica Neue', sans-serif;
+    --ref-c-dynamic-content-renderer-font-family: 'Helvetica Neue', Arial, sans-serif;
 
     /* Agent/Chatbot Message Bubble Styling */
     --ref-c-dynamic-content-renderer-agent-background-color: #f7f9fa;

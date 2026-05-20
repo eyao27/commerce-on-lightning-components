@@ -3,10 +3,23 @@
     <div
         lwc:if={hasRecommendations}
         class="slds-grid slds-grid_vertical">
+        <!-- Kérastase brand header -->
+        <div
+            lwc:if={hasProductRecommendations}
+            class="slds-col brand-header">
+            <span
+                class="brand-rule"
+                aria-hidden="true"></span>
+            <span class="brand-name">KÉRASTASE</span>
+            <span
+                class="brand-rule"
+                aria-hidden="true"></span>
+        </div>
+
         <!-- Products description section -->
         <div
             lwc:if={hasProductRecommendations}
-            class="slds-col slds-p-top_small slds-p-horizontal_medium">
+            class="slds-col slds-p-top_x-small slds-p-horizontal_medium">
             <p class="products-description">{productsDescription}</p>
         </div>
 

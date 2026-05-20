@@ -16,50 +16,49 @@
     display: block;
     box-sizing: border-box;
 
-    /* Cart Summary container variables */
-    --ref-c-cart-summary-border-radius: var(--dxp-g-spacing-small, 0.75rem);
+    /* Cart Summary container */
+    --ref-c-cart-summary-border-radius: 0;
     --ref-c-cart-summary-loading-container-height: 52px;
 
-    /* Spinner Overlay variables */
+    /* Spinner Overlay */
     --ref-c-cart-summary-spinner-height: 40px;
-    --ref-c-cart-summary-spinner-background: #f3f3f3;
-    --ref-c-cart-summary-spinner-border-radius: 4px;
+    --ref-c-cart-summary-spinner-background: var(--ref-c-brand-cream, #faf8f3);
+    --ref-c-cart-summary-spinner-border-radius: 0;
     --ref-c-cart-summary-spinner-margin-horizontal: 1rem;
-    --ref-c-cart-summary-spinner-margin-top: var(--dxp-g-spacing-xxsmall, 0.25rem);
-    --ref-c-cart-summary-spinner-margin-bottom: var(--dxp-g-spacing-xxsmall, 0.25rem);
+    --ref-c-cart-summary-spinner-margin-top: 0.25rem;
+    --ref-c-cart-summary-spinner-margin-bottom: 0.25rem;
 
-    /* Footer text variables */
-    --ref-c-cart-summary-footer-font-size: var(--dxp-g-font-size-s, 12px);
-    --ref-c-cart-summary-footer-text-color: var(--dxp-g-text-color-secondary, #444);
+    /* Footer text */
+    --ref-c-cart-summary-footer-font-size: 0.6875rem;
+    --ref-c-cart-summary-footer-text-color: var(--ref-c-brand-text-muted, #6b6b6b);
 
-    /* Express container border radius */
-    --ref-c-cart-summary-express-container-border-radius: var(--dxp-g-radius-base, 0.25rem);
+    /* Express container */
+    --ref-c-cart-summary-express-container-border-radius: 0;
 
-    /* Common button variables */
-    --ref-c-common-button-primary-color: var(--dxp-g-success-contrast-2);
-    --ref-c-common-button-primary-color-active: var(--dxp-g-success-contrast-2);
-    --ref-c-common-button-primary-color-hover: var(--dxp-g-success-contrast-2);
-    --ref-c-common-button-primary-color-background: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-primary-color-background-hover: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-primary-color-border: var(--dxp-g-neutral-1);
-    --ref-c-common-button-primary-color-border-hover: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-primary-color-background-active: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-primary-color-border-active: var(--dxp-g-neutral-1);
-    --ref-c-common-button-secondary-color: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-secondary-color-active: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-secondary-color-hover: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-secondary-color-background: var(--dxp-g-success-contrast-2);
-    --ref-c-common-button-secondary-color-background-hover: var(--dxp-g-success-contrast-2);
-    --ref-c-common-button-secondary-color-border: var(--dxp-g-neutral-1);
-    --ref-c-common-button-secondary-color-border-hover: var(--dxp-g-neutral-contrast-2);
-    --ref-c-common-button-secondary-color-background-active: var(--dxp-g-success-contrast-2);
-    --ref-c-common-button-secondary-color-border-active: var(--dxp-g-neutral-1);
+    /* Checkout button — black, all-caps tracked */
+    --ref-c-common-button-primary-color: #ffffff;
+    --ref-c-common-button-primary-color-active: #ffffff;
+    --ref-c-common-button-primary-color-hover: #ffffff;
+    --ref-c-common-button-primary-color-background: var(--ref-c-brand-black, #000);
+    --ref-c-common-button-primary-color-background-hover: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-primary-color-background-active: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-primary-color-border: var(--ref-c-brand-black, #000);
+    --ref-c-common-button-primary-color-border-hover: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-primary-color-border-active: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-secondary-color: #ffffff;
+    --ref-c-common-button-secondary-color-active: #ffffff;
+    --ref-c-common-button-secondary-color-hover: #ffffff;
+    --ref-c-common-button-secondary-color-background: var(--ref-c-brand-black, #000);
+    --ref-c-common-button-secondary-color-background-hover: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-secondary-color-background-active: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-secondary-color-border: var(--ref-c-brand-black, #000);
+    --ref-c-common-button-secondary-color-border-hover: var(--ref-c-brand-charcoal, #1a1a1a);
+    --ref-c-common-button-secondary-color-border-active: var(--ref-c-brand-charcoal, #1a1a1a);
 
-    /* Button font variables */
-    --ref-c-common-button-font-weight: 500; /* Medium */
-    --ref-c-common-button-font-size: 14px;
-    --ref-c-common-button-line-height: 20px;
-    --ref-c-common-button-letter-spacing: -0.01em; /* -1% */
+    --ref-c-common-button-font-weight: 600;
+    --ref-c-common-button-font-size: 12px;
+    --ref-c-common-button-line-height: 16px;
+    --ref-c-common-button-letter-spacing: 0.18em;
 }
 
 .cart-summary {
@@ -88,7 +87,7 @@
     right: var(--ref-c-cart-summary-spinner-margin-horizontal);
     height: var(--ref-c-cart-summary-spinner-height);
     background-color: var(--ref-c-cart-summary-spinner-background);
-    border: 1px solid #d9dfe7;
+    border: 1px solid var(--ref-c-brand-divider, #e8e2d4);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -109,18 +108,22 @@ lightning-spinner {
 .cart-summary-footer {
     font-size: var(--ref-c-cart-summary-footer-font-size);
     color: var(--ref-c-cart-summary-footer-text-color);
+    letter-spacing: 0.04em;
+    line-height: 1.5;
 }
 
-/* Common button height and font styling */
+/* Slimmer, all-caps tracked checkout button (was 40px) */
 c-common-button {
-    height: 40px;
+    height: 38px;
 }
 
-c-common-button .slds-button {
+c-common-button .slds-button,
+c-common-button button {
     font-weight: var(--ref-c-common-button-font-weight);
     font-size: var(--ref-c-common-button-font-size);
     line-height: var(--ref-c-common-button-line-height);
     letter-spacing: var(--ref-c-common-button-letter-spacing);
+    text-transform: uppercase;
 }
 
 /* Checkout icon styling to match button text color */

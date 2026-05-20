@@ -34,11 +34,20 @@ export const RICH_COMPONENT_TYPES = Object.freeze({
     MARKDOWN: 'markdown',
     PRODUCTS: 'products',
     // A standalone product card emitted by the agent as an inline `<details>`
-    // tag. Carries product info (name, price, sku → image), an optional bullet
-    // feature list, and zero-or-more variant axes (color/shade swatches, size
-    // tiles, etc.). The leaf renderer also owns a quantity stepper and an
-    // Add-to-Cart button that bubble back through `handleAddToCart`.
+    // tag. Carries product info (name, imageSuffix, price, outOfStock), an
+    // optional bullet feature list, and zero-or-more variant axes
+    // (color/shade swatches, size tiles, etc.). The leaf renderer also owns
+    // a quantity stepper and an Add-to-Cart button that bubble back through
+    // `handleAddToCart`.
     DETAILS: 'details',
+    // The cart panel emitted by the cart subagent as an inline `<cart>` tag.
+    // Carries totals (subtotal / total / itemCount / etc.), zero-or-more
+    // line items (`<p>` with cart-context attribute set), zero-or-more
+    // applied coupons (`<coupon>`) and automatic promotions (`<promotion>`).
+    // The leaf renderer surfaces a Checkout CTA that bubbles back through
+    // `oncheckout`. The Checkout URL is owned by the front-end (host site),
+    // NOT by the agent.
+    CART: 'cart',
 });
 
 // --- Variant Axis Render Style ---
@@ -54,12 +63,15 @@ export const VARIANT_AXIS_STYLE = Object.freeze({
 });
 
 // --- Rich Component List Image URL Construction ---
-// To minimize tokens on the wire, the agent emits only a bare product SKU id
-// (e.g. "s2536308") in the `<p img="...">` attribute. We wrap it with the
-// hard-coded Sephora CDN prefix/suffix below to form the displayable URL.
+// The agent emits a CDN path fragment (e.g.
+// "2022/densifique/KER_00029/ker-bain-densite-shampoo_3474636403912-main-v2.jpg")
+// in the `<p imageSuffix="...">` attribute. We prepend the Kérastase
+// staging CDN base below to form the displayable URL. The suffix is empty
+// because the fragment already includes the file extension.
 // Centralized here so a future CDN swap is a one-line change.
-export const RICH_IMG_URL_PREFIX = 'https://www.sephora.com/productimages/sku/';
-export const RICH_IMG_URL_SUFFIX = '-main-zoom.jpg';
+export const RICH_IMG_URL_PREFIX =
+    'https://stg-global-kerastase.dw-sites-intl.com/dw/image/v2/BDCR_STG/on/demandware.static/-/Sites-kerastase-master-catalog/default/';
+export const RICH_IMG_URL_SUFFIX = '';
 
 // --- Component Configuration Mapping ---
 export const CONTENT_TYPE_COMPONENT_MAP = Object.freeze({
@@ -86,7 +98,7 @@ export const CONTENT_TYPE_COMPONENT_MAP = Object.freeze({
     [CONTENT_TYPES.RICH_COMPONENT_LIST]: {
         componentName: 'c-rich-message-renderer',
         dataProcessor: 'processRichComponentList',
-        eventHandlers: ['onselectproduct', 'onselectsuggestion', 'onaddtocart'],
+        eventHandlers: ['onselectproduct', 'onselectsuggestion', 'onaddtocart', 'oncheckout'],
     },
 });
 

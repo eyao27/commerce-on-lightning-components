@@ -29,11 +29,11 @@
                                 key={product.key}
                                 class="rich-message__tile-wrap">
                                 <div
-                                    class="rich-message__tile"
+                                    class={product.tileClass}
                                     role="button"
                                     tabindex="0"
                                     data-name={product.name}
-                                    aria-label={product.name}
+                                    aria-label={product.ariaLabel}
                                     onclick={handleProductClick}
                                     onkeydown={handleProductKeydown}>
                                     <div
@@ -43,6 +43,11 @@
                                             src={product.imageUrl}
                                             alt={product.name}
                                             loading="lazy" />
+                                        <span
+                                            lwc:if={product.outOfStock}
+                                            class="rich-message__tile-oos-badge">
+                                            Out of stock
+                                        </span>
                                     </div>
                                     <div class="rich-message__tile-body">
                                         <p
@@ -68,7 +73,7 @@
             <template lwc:elseif={item.isDetails}>
                 <article
                     key={item.key}
-                    class="rich-message__details">
+                    class={item.detailsClass}>
                     <div class="rich-message__details-header">
                         <div
                             lwc:if={item.hasImage}
@@ -77,6 +82,11 @@
                                 src={item.imageUrl}
                                 alt={item.name}
                                 loading="lazy" />
+                            <span
+                                lwc:if={item.outOfStock}
+                                class="rich-message__details-oos-badge">
+                                Out of stock
+                            </span>
                         </div>
                         <div class="rich-message__details-headline">
                             <h3 class="rich-message__details-name">{item.name}</h3>
@@ -128,6 +138,7 @@
                                             data-item-key={item.key}
                                             data-axis={group.axis}
                                             data-sku={variant.sku}
+                                            disabled={item.outOfStock}
                                             onclick={handleVariantSelect}>
                                             <span
                                                 lwc:if={group.isSwatch}
@@ -161,7 +172,7 @@
                                 class="rich-message__details-qty-btn"
                                 aria-label="Decrease quantity"
                                 data-item-key={item.key}
-                                disabled={item.decrementDisabled}
+                                disabled={item.qtyDecrementDisabled}
                                 onclick={handleQuantityDecrement}>
                                 −
                             </button>
@@ -175,6 +186,7 @@
                                 class="rich-message__details-qty-btn"
                                 aria-label="Increase quantity"
                                 data-item-key={item.key}
+                                disabled={item.outOfStock}
                                 onclick={handleQuantityIncrement}>
                                 +
                             </button>
@@ -183,11 +195,162 @@
                             type="button"
                             class="rich-message__details-add"
                             data-item-key={item.key}
+                            disabled={item.outOfStock}
                             onclick={handleDetailsAddToCart}>
-                            Add to cart
+                            {item.addToCartLabel}
                         </button>
                     </div>
                 </article>
+            </template>
+
+            <!-- Cart panel: line items + applied coupons/promotions + totals + checkout CTA -->
+            <template lwc:elseif={item.isCart}>
+                <section
+                    key={item.key}
+                    class="rich-message__cart"
+                    aria-label="Cart">
+                    <header class="rich-message__cart-header">
+                        <span class="rich-message__cart-header-label">Your bag</span>
+                        <span class="rich-message__cart-header-count">{item.itemCountLabel}</span>
+                    </header>
+
+                    <ul
+                        lwc:if={item.hasLineItems}
+                        class="rich-message__cart-items">
+                        <template
+                            for:each={item.lineItems}
+                            for:item="li">
+                            <li
+                                key={li.key}
+                                class={li.lineItemClass}>
+                                <div
+                                    lwc:if={li.hasImage}
+                                    class="rich-message__cart-thumb">
+                                    <img
+                                        src={li.imageUrl}
+                                        alt={li.name}
+                                        loading="lazy" />
+                                </div>
+                                <div class="rich-message__cart-line-body">
+                                    <p class="rich-message__cart-line-name">{li.name}</p>
+                                    <p
+                                        lwc:if={li.hasVariant}
+                                        class="rich-message__cart-line-variant">
+                                        {li.variant}
+                                    </p>
+                                    <p class="rich-message__cart-line-meta">
+                                        <span class="rich-message__cart-line-qty">Qty {li.quantityLabel}</span>
+                                        <span
+                                            lwc:if={li.outOfStock}
+                                            class="rich-message__cart-line-oos">
+                                            Out of stock
+                                        </span>
+                                    </p>
+                                </div>
+                                <p
+                                    lwc:if={li.hasPrice}
+                                    class="rich-message__cart-line-price">
+                                    {li.price}
+                                </p>
+                            </li>
+                        </template>
+                    </ul>
+
+                    <div
+                        lwc:if={item.isEmpty}
+                        class="rich-message__cart-empty">
+                        Your bag is empty.
+                    </div>
+
+                    <ul
+                        lwc:if={item.hasCoupons}
+                        class="rich-message__cart-discounts">
+                        <template
+                            for:each={item.coupons}
+                            for:item="co">
+                            <li
+                                key={co.key}
+                                class="rich-message__cart-discount">
+                                <div class="rich-message__cart-discount-body">
+                                    <span class="rich-message__cart-coupon-code">{co.code}</span>
+                                    <span
+                                        lwc:if={co.hasLabel}
+                                        class="rich-message__cart-discount-label">
+                                        {co.label}
+                                    </span>
+                                </div>
+                                <span
+                                    lwc:if={co.hasDiscount}
+                                    class="rich-message__cart-discount-amount">
+                                    {co.discount}
+                                </span>
+                            </li>
+                        </template>
+                    </ul>
+
+                    <ul
+                        lwc:if={item.hasPromotions}
+                        class="rich-message__cart-discounts">
+                        <template
+                            for:each={item.promotions}
+                            for:item="pr">
+                            <li
+                                key={pr.key}
+                                class="rich-message__cart-discount">
+                                <span class="rich-message__cart-discount-label">{pr.label}</span>
+                                <span
+                                    lwc:if={pr.hasDiscount}
+                                    class="rich-message__cart-discount-amount">
+                                    {pr.discount}
+                                </span>
+                            </li>
+                        </template>
+                    </ul>
+
+                    <dl class="rich-message__cart-totals">
+                        <template lwc:if={item.hasSubtotal}>
+                            <div class="rich-message__cart-totals-row">
+                                <dt>Subtotal</dt>
+                                <dd>{item.subtotal}</dd>
+                            </div>
+                        </template>
+                        <template lwc:if={item.hasShipping}>
+                            <div class="rich-message__cart-totals-row">
+                                <dt>Shipping</dt>
+                                <dd>{item.shipping}</dd>
+                            </div>
+                        </template>
+                        <template lwc:if={item.hasTax}>
+                            <div class="rich-message__cart-totals-row">
+                                <dt>Tax</dt>
+                                <dd>{item.tax}</dd>
+                            </div>
+                        </template>
+                        <template lwc:if={item.hasDiscount}>
+                            <div class="rich-message__cart-totals-row rich-message__cart-totals-row--discount">
+                                <dt>Discount</dt>
+                                <dd>{item.discount}</dd>
+                            </div>
+                        </template>
+                        <template lwc:if={item.hasTotal}>
+                            <div class="rich-message__cart-totals-row rich-message__cart-totals-row--total">
+                                <dt>Total</dt>
+                                <dd>{item.total}</dd>
+                            </div>
+                        </template>
+                    </dl>
+
+                    <div class="rich-message__cart-actions">
+                        <button
+                            type="button"
+                            class="rich-message__cart-checkout"
+                            data-cart-id={item.cartId}
+                            disabled={item.isEmpty}
+                            onclick={handleCartCheckout}>
+                            Checkout
+                        </button>
+                    </div>
+                </section>
             </template>
         </template>
 

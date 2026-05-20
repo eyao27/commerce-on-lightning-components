@@ -42,14 +42,19 @@
         <template lwc:if={product}>
             <template lwc:if={product.features}>
                 <div
-                    class="slds-col slds-p-horizontal_medium"
+                    class="slds-col slds-p-horizontal_medium slds-p-top_x-small"
                     aria-label={i18n.featuresSectionAssistiveText}>
-                    <ul class="slds-list_dotted">
+                    <ul class="product-features-list">
                         <template
                             for:each={product.features}
                             for:item="feature"
                             for:index="index">
-                            <li key={feature}>
+                            <li
+                                key={feature}
+                                class="product-feature-item">
+                                <span
+                                    class="product-feature-marker"
+                                    aria-hidden="true"></span>
                                 <lightning-formatted-rich-text
                                     class="product-feature"
                                     value={feature}></lightning-formatted-rich-text>

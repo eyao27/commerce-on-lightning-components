@@ -36,17 +36,18 @@
     }
 }
 
-/* Bottom sheet container */
+/* Bottom sheet container — Kérastase cream surface with sharper edges */
 .bottom-sheet-container {
-    background-color: var(--dxp-g-root, #ffffff);
-    border-radius: 16px 16px 0 0;
+    background-color: var(--ref-c-brand-cream, #faf8f3);
+    border-top: 1px solid var(--ref-c-brand-divider, #e8e2d4);
+    border-radius: 8px 8px 0 0;
     width: 100%;
     max-width: 100%;
     max-height: 80vh;
     display: flex;
     flex-direction: column;
     animation: slideUp 0.3s ease-out;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.18);
 }
 
 @keyframes slideUp {
@@ -63,14 +64,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1rem 1.25rem;
+    padding: 1.125rem 1.25rem 0.875rem;
+    border-bottom: 1px solid var(--ref-c-brand-divider, #e8e2d4);
 }
 
 .bottom-sheet-title {
     margin: 0;
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--dxp-g-neutral-10, #181818);
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--ref-c-brand-black, #000);
+    letter-spacing: 0.02em;
     flex: 1;
 }
 
@@ -79,20 +82,21 @@
     border: none;
     padding: 0.5rem;
     cursor: pointer;
-    color: var(--dxp-g-neutral-8, #5c5c5c);
+    color: var(--ref-c-brand-black, #000);
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 4px;
-    transition: background-color 0.2s;
+    border-radius: 2px;
+    transition: background-color 0.2s, color 0.2s;
 }
 
 .bottom-sheet-close-button:hover {
-    background-color: var(--dxp-g-neutral-2, #f5f5f5);
+    background-color: var(--ref-c-brand-beige, #ede4d3);
+    color: var(--ref-c-brand-gold-deep, #b8923a);
 }
 
 .bottom-sheet-close-button:active {
-    background-color: var(--dxp-g-neutral-3, #e5e5e5);
+    background-color: var(--ref-c-brand-divider, #e8e2d4);
 }
 
 /* Content area */
@@ -104,7 +108,12 @@
 }
 
 .bottom-sheet-option-item {
-    padding: 0.75rem 1.25rem;
+    padding: 0.875rem 1.25rem;
+    border-bottom: 1px solid var(--ref-c-brand-divider, #e8e2d4);
+}
+
+.bottom-sheet-option-item:last-child {
+    border-bottom: none;
 }
 
 .bottom-sheet-radio-label {
@@ -117,77 +126,77 @@
 
 .bottom-sheet-radio,
 .bottom-sheet-checkbox {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.125rem;
+    height: 1.125rem;
     margin-left: 0.75rem;
     cursor: pointer;
-    accent-color: var(--dxp-g-brand, #0176d3);
+    accent-color: var(--ref-c-brand-black, #000);
 }
 
 .bottom-sheet-radio-text {
-    font-size: 0.9375rem;
-    color: var(--dxp-g-neutral-10, #181818);
+    font-size: 0.875rem;
+    color: var(--ref-c-brand-text, #1a1a1a);
     line-height: 1.5;
     flex: 1;
+    letter-spacing: 0.01em;
 }
 
 /* Footer */
 .bottom-sheet-footer {
     display: flex;
     gap: 0.75rem;
-    padding: 1rem 1.25rem;
-    background-color: var(--dxp-g-root, #ffffff);
+    padding: 1rem 1.25rem 1.25rem;
+    background-color: var(--ref-c-brand-cream, #faf8f3);
+    border-top: 1px solid var(--ref-c-brand-divider, #e8e2d4);
 }
 
-/* Base button styles */
+/* Base button — minimal outlined, uppercase tracked */
 .bottom-sheet-button {
     flex: 1;
-    padding: 0.5rem 1rem;
-    border: 1px solid var(--dxp-g-neutral-4, #d0d0d0);
-    border-radius: 1.5rem;
-    font-size: 0.9375rem;
-    font-weight: 500;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--ref-c-brand-black, #000);
+    border-radius: 2px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
     cursor: pointer;
     transition: all 0.2s;
-    background-color: var(--dxp-g-root, #ffffff);
-    color: var(--dxp-g-neutral-10, #181818);
+    background-color: transparent;
+    color: var(--ref-c-brand-black, #000);
 }
 
-/* Clear button - always white with border */
 .bottom-sheet-button-clear:hover {
-    background-color: var(--dxp-g-neutral-2, #f5f5f5);
-    border-color: var(--dxp-g-neutral-5, #b8b8b8);
+    background-color: var(--ref-c-brand-beige, #ede4d3);
 }
 
 .bottom-sheet-button-clear:active {
-    background-color: var(--dxp-g-neutral-3, #e5e5e5);
+    background-color: var(--ref-c-brand-divider, #e8e2d4);
 }
 
-/* Proceed button - white by default */
+/* Proceed: outlined by default; filled black when there's a selection */
 .bottom-sheet-button-proceed:hover {
-    background-color: var(--dxp-g-neutral-2, #f5f5f5);
-    border-color: var(--dxp-g-neutral-5, #b8b8b8);
+    background-color: var(--ref-c-brand-beige, #ede4d3);
 }
 
 .bottom-sheet-button-proceed:active {
-    background-color: var(--dxp-g-neutral-3, #e5e5e5);
+    background-color: var(--ref-c-brand-divider, #e8e2d4);
 }
 
-/* Proceed button - blue when has selection */
 .bottom-sheet-button-proceed[data-has-selection='true'] {
-    background-color: var(--dxp-g-brand, #0176d3);
-    border-color: var(--dxp-g-brand, #0176d3);
-    color: var(--dxp-g-root, #ffffff);
+    background-color: var(--ref-c-brand-black, #000);
+    border-color: var(--ref-c-brand-black, #000);
+    color: #ffffff;
 }
 
 .bottom-sheet-button-proceed[data-has-selection='true']:hover {
-    background-color: var(--dxp-g-brand-2, #014486);
-    border-color: var(--dxp-g-brand-2, #014486);
+    background-color: var(--ref-c-brand-charcoal, #1a1a1a);
+    border-color: var(--ref-c-brand-charcoal, #1a1a1a);
 }
 
 .bottom-sheet-button-proceed[data-has-selection='true']:active {
-    background-color: var(--dxp-g-brand-3, #013360);
-    border-color: var(--dxp-g-brand-3, #013360);
+    background-color: var(--ref-c-brand-charcoal, #1a1a1a);
+    border-color: var(--ref-c-brand-charcoal, #1a1a1a);
 }
 
 /* Responsive design */

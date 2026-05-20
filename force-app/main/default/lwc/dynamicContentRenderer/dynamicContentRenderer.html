@@ -62,7 +62,8 @@
                 configuration={configuration}
                 onselectproduct={handleSelectProductTile}
                 onselectsuggestion={handleSelectSuggestion}
-                onaddtocart={handleAddToCart}></c-rich-message-renderer>
+                onaddtocart={handleAddToCart}
+                oncheckout={handleRichCartCheckout}></c-rich-message-renderer>
         </template>
         <template lwc:elseif={isConvContextData}>
             <div class={richTextClasses}>

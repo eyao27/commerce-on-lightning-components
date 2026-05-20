@@ -10,8 +10,8 @@ import { api, LightningElement } from 'lwc';
 /**
  * Presentational renderer for a free-form rich message bubble composed of an
  * ordered list of typed components (markdown blocks, product trays,
- * single-product details cards) followed by an optional row of clickable
- * follow-up suggestions.
+ * single-product details cards, cart panels) followed by an optional row of
+ * clickable follow-up suggestions.
  *
  * Most data normalization, markdown parsing, and event-to-utterance
  * translation happens upstream in `c-dynamic-content-renderer`. This component
@@ -33,6 +33,11 @@ import { api, LightningElement } from 'lwc';
  *   `detail` contains `{ quantity, productName, productId, variantDetails }` — shape
  *   matches what `c-dynamic-content-renderer#handleAddToCart` already expects from
  *   `c-product-details`.
+ * @fires CustomEvent#checkout - When the Checkout button on a cart panel is clicked.
+ *   `detail` contains `{ cartId }`. The Checkout URL is owned by the front-end
+ *   (host site), not by the agent; this event is a signal for the parent to
+ *   either navigate the shopper to the storefront's checkout or to send the
+ *   agent a "proceed to checkout" utterance.
  */
 export default class RichMessageRenderer extends LightningElement {
     static renderMode = 'light';
@@ -103,8 +108,40 @@ export default class RichMessageRenderer extends LightningElement {
         const _trigger = this._tick; // eslint-disable-line no-unused-vars
         const raw = Array.isArray(this.items) ? this.items : [];
         return raw.map((item) => {
+            // Product tray: decorate each tile with a derived CSS class +
+            // ARIA label so the template can branch on out-of-stock state.
+            if (item && item.isProducts) {
+                const products = (item.products || []).map((p) => {
+                    const oos = p.outOfStock === true;
+                    return {
+                        ...p,
+                        tileClass: oos
+                            ? 'rich-message__tile rich-message__tile--out-of-stock'
+                            : 'rich-message__tile',
+                        ariaLabel: oos ? `${p.name} (out of stock)` : p.name,
+                    };
+                });
+                return { ...item, products };
+            }
+
+            // Cart panel: decorate each line item with a CSS class so the
+            // template can dim out-of-stock rows uniformly.
+            if (item && item.isCart) {
+                const lineItems = (item.lineItems || []).map((li) => ({
+                    ...li,
+                    lineItemClass: li.outOfStock
+                        ? 'rich-message__cart-item rich-message__cart-item--out-of-stock'
+                        : 'rich-message__cart-item',
+                }));
+                return { ...item, lineItems };
+            }
+
             if (!item || !item.isDetails) return item;
             const state = this._initOrGetState(item);
+            // Per v4 schema, a `<details outOfStock="true">` greys the card,
+            // disables variant buttons + qty stepper + Add-to-Cart, but the
+            // block still renders so the shopper can see the product.
+            const oos = item.outOfStock === true;
             const variantGroups = (item.variantGroups || []).map((g) => {
                 const variants = (g.variants || []).map((v) => {
                     const isSelected = state.selected[g.axis] === v.sku;
@@ -122,8 +159,11 @@ export default class RichMessageRenderer extends LightningElement {
                 variantGroups,
                 quantity: state.quantity,
                 quantityLabel: String(state.quantity),
-                canDecrement: state.quantity > 1,
-                decrementDisabled: state.quantity <= 1,
+                qtyDecrementDisabled: oos || state.quantity <= 1,
+                addToCartLabel: oos ? 'Out of stock' : 'Add to cart',
+                detailsClass: oos
+                    ? 'rich-message__details rich-message__details--out-of-stock'
+                    : 'rich-message__details',
             };
         });
     }
@@ -196,6 +236,21 @@ export default class RichMessageRenderer extends LightningElement {
         const value = event.currentTarget?.dataset?.value;
         if (!value) return;
         this.dispatchEvent(new CustomEvent('selectsuggestion', { detail: { value } }));
+    }
+
+    /**
+     * Handles a click on the Checkout button inside a cart panel. The agent
+     * does not emit the checkout URL — that is hard-coded by the front-end —
+     * so we forward only the `cartId` (when present) for diagnostics, and let
+     * the parent (`c-dynamic-content-renderer`) decide whether to send an
+     * utterance back to the agent or navigate the shopper to the storefront.
+     * @param {Event} event
+     */
+    handleCartCheckout(event) {
+        const cartId = event.currentTarget?.dataset?.cartId || '';
+        // eslint-disable-next-line no-console
+        console.log('[rich-message] cart checkout', { cartId });
+        this.dispatchEvent(new CustomEvent('checkout', { detail: { cartId } }));
     }
 
     /**
